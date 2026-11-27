@@ -1,0 +1,55 @@
+# Courtside — fair playing time for kids' basketball
+
+A phone-first, offline web app (installable PWA) that tracks how long each player has been on the
+court during a game, tells the coach when it's time to sub and who should go in and out, and keeps
+season totals so minutes and starts even out over the year. English and Swedish.
+
+Lives inside the TaskOTron9000 repo for now but shares **nothing** with it — its own `package.json`,
+build and tests. It can be moved to its own repository as-is.
+
+## Features (MVP)
+- **Team** — add players once (number + name).
+- **Game setup** — who's here today, periods × minutes, players on court (1–5), sub reminder interval.
+- **Fair starting lineup** — suggested from the season: fewest starts first, then fewest average minutes.
+- **Live game** — big period clock with one Start/Pause button that stops every player clock at once.
+  Court and bench cards show minutes played, the current stint / wait, and ± versus the team average.
+  Tap a court player then a bench player (or the reverse) to swap. Undo the last sub.
+- **Sub reminder** — every N minutes of game time: vibration + a "Time to sub!" panel with suggested
+  swaps (most-played off, least-played on) and "Swap all". Suggestions also show during pauses and
+  period breaks.
+- **Injured / left / late** — mark a bench player as not playing (they stop accruing bench time and
+  aren't suggested), bring them back, or add a late arrival.
+- **Safe to close** — state is saved on every change and the clock catches up from wall-clock time,
+  so a reload, a phone call or the app being killed doesn't lose minutes.
+- **Summary** — minutes per player, who started, share text for parents (Android share sheet or clipboard).
+- **Season** — games, average and total minutes, starts per player. JSON backup export/import.
+- Screen kept awake during a game (Wake Lock API where supported), light/dark theme.
+
+All data stays on the device (localStorage). No account, no server.
+
+## Commands (run from this folder)
+```bash
+npm install          # .npmrc sets legacy-peer-deps (npm's peer resolver chokes on this tree otherwise)
+npx ng serve         # http://localhost:4200, also reachable on your LAN at http://<PC-IP>:4200
+npx ng test          # Vitest via the Angular builder (don't call vitest directly)
+npx ng build         # production build + service worker -> dist/courtside/browser
+node scripts/make-icons.cjs   # regenerate PNG icons from public/favicon.svg (uses Playwright)
+```
+
+**Installing on Android** requires HTTPS (or localhost): host `dist/courtside/browser` on any static
+host (GitHub Pages, Netlify, Cloudflare Pages…), open it in Chrome and choose *Add to Home screen* /
+*Install app*. Over plain-http LAN the app works in the browser but can't be installed or run offline.
+
+## Code map
+- `src/app/core/game-engine.ts` — all clock/substitution/fairness logic as pure functions taking `now`;
+  fully covered by `game-engine.spec.ts`.
+- `src/app/core/court.store.ts` — signal store: persistence, 250 ms tick, vibration, wake lock, archive.
+- `src/app/core/i18n/` — `en.ts` / `sv.ts` (a missing SV key is a type error).
+- `src/app/features/` — `team`, `setup`, `live`, `summary`, `history` components.
+- `src/app/core/dialog.service.ts` — in-app confirm/alert (native dialogs are suppressed in some hosts).
+
+## Ideas for next versions
+- Pre-planned rotation chart for the whole game (printable), re-planned after injuries.
+- Minimum-minutes rule per league (e.g. every player ≥ 1 full period), with warnings.
+- Optional per-player stats (points, fouls) and foul-trouble hints.
+- Multiple teams; sync between two phones (assistant coach) via a small backend.
