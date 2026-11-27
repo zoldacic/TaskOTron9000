@@ -44,7 +44,7 @@ import { DialogService } from '../core/dialog.service';
           <p class="muted small-text" role="status">{{ i18n.t('summary.copied') }}</p>
         }
         @if (mode() === 'justFinished') {
-          <button class="ghost block" type="button" (click)="store.closeFinishedGame()">{{ i18n.t('summary.newGame') }}</button>
+          <button class="ghost block" type="button" (click)="store.closeFinishedGame()">{{ i18n.t('summary.toMatches') }}</button>
         } @else {
           <button class="ghost block" type="button" (click)="store.viewingId.set(null)">{{ i18n.t('summary.back') }}</button>
           <button class="danger block" type="button" (click)="remove()">{{ i18n.t('summary.delete') }}</button>

@@ -40,6 +40,8 @@ export interface SubEvent {
 
 export interface Game {
   id: string;
+  /** The planned match this game was played for, if any. */
+  matchId?: string;
   createdAt: number;
   opponent: string;
   settings: GameSettings;
@@ -71,4 +73,41 @@ export interface PlayerSeasonStats {
   games: number;
   playedMs: number;
   starts: number;
+}
+
+/** A parent/volunteer with a job at a home game (kiosk, score table, clock…). */
+export interface Helper {
+  id: string;
+  name: string;
+  /** Optional detail, e.g. "Klocka", "Protokoll", "Bakar". */
+  note: string;
+}
+
+/** A car driving to an away game. */
+export interface Car {
+  id: string;
+  driver: string;
+  /** How many players the car can take (not counting the driver). */
+  seats: number;
+}
+
+export interface Match {
+  id: string;
+  /** yyyy-mm-dd */
+  date: string;
+  /** HH:mm, may be empty. */
+  time: string;
+  location: string;
+  opponent: string;
+  home: boolean;
+  /** Players called up for the match, in roster order. */
+  playerIds: string[];
+  /** Home games: kiosk / coffee. */
+  kiosk: Helper[];
+  /** Home games: score table, clock, shot clock. */
+  table: Helper[];
+  /** Away games. */
+  cars: Car[];
+  /** Set once the live game for this match has been started. */
+  gameId?: string;
 }

@@ -1,12 +1,15 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import * as E from './game-engine';
-import { Game, GameSettings, Player } from './models';
+import { Car, Game, GameSettings, Helper, Match, Player } from './models';
+import { isoDate } from './match-util';
 import { loadJson, newId, saveJson } from './storage';
 
-export type Tab = 'game' | 'team' | 'history';
+export type Tab = 'matches' | 'team' | 'history';
+export type HelperList = 'kiosk' | 'table';
 
 const K = {
   roster: 'cs.roster',
+  matches: 'cs.matches',
   history: 'cs.history',
   game: 'cs.game',
   settings: 'cs.settings',
@@ -16,9 +19,10 @@ const TICK_MS = 250;
 
 interface Backup {
   app: 'courtside';
-  version: 1;
+  version: 1 | 2;
   roster: Player[];
   history: Game[];
+  matches?: Match[];
 }
 
 /**
@@ -27,8 +31,12 @@ interface Backup {
  */
 @Injectable({ providedIn: 'root' })
 export class CourtStore {
-  readonly tab = signal<Tab>('game');
+  readonly tab = signal<Tab>('matches');
   readonly roster = signal<Player[]>(loadJson(K.roster, []));
+  readonly matches = signal<Match[]>(loadJson(K.matches, []));
+  /** Match open in the Matches tab. */
+  readonly openMatchId = signal<string | null>(null);
+  readonly openMatch = computed(() => this.matches().find(m => m.id === this.openMatchId()) ?? null);
   /** Finished games, newest first. */
   readonly history = signal<Game[]>(loadJson(K.history, []));
   readonly game = signal<Game | null>(loadJson(K.game, null));
@@ -63,6 +71,7 @@ export class CourtStore {
     });
 
     effect(() => saveJson(K.roster, this.roster()));
+    effect(() => saveJson(K.matches, this.matches()));
     effect(() => saveJson(K.history, this.history()));
     effect(() => saveJson(K.game, this.game()));
     effect(() => saveJson(K.settings, this.settings()));
@@ -105,16 +114,101 @@ export class CourtStore {
 
   removePlayer(id: string): void {
     this.roster.update(r => r.filter(p => p.id !== id));
+    this.matches.update(ms => ms.map(m => (m.playerIds.includes(id) ? { ...m, playerIds: m.playerIds.filter(x => x !== id) } : m)));
+  }
+
+  // ---------- matches ----------
+
+  createMatch(): string {
+    const m: Match = {
+      id: newId(),
+      date: isoDate(new Date()),
+      time: '',
+      location: '',
+      opponent: '',
+      home: true,
+      playerIds: this.roster().map(p => p.id),
+      kiosk: [],
+      table: [],
+      cars: [],
+    };
+    this.matches.update(ms => [...ms, m]);
+    this.openMatchId.set(m.id);
+    return m.id;
+  }
+
+  updateMatch(id: string, patch: Partial<Omit<Match, 'id'>>): void {
+    this.matches.update(ms => ms.map(m => (m.id === id ? { ...m, ...patch } : m)));
+  }
+
+  deleteMatch(id: string): void {
+    this.matches.update(ms => ms.filter(m => m.id !== id));
+    if (this.openMatchId() === id) this.openMatchId.set(null);
+  }
+
+  toggleMatchPlayer(matchId: string, playerId: string): void {
+    const m = this.matches().find(x => x.id === matchId);
+    if (!m) return;
+    const set = new Set(m.playerIds);
+    if (set.has(playerId)) set.delete(playerId);
+    else set.add(playerId);
+    // Keep roster order.
+    this.updateMatch(matchId, { playerIds: this.roster().map(p => p.id).filter(id => set.has(id)) });
+  }
+
+  setAllMatchPlayers(matchId: string, all: boolean): void {
+    this.updateMatch(matchId, { playerIds: all ? this.roster().map(p => p.id) : [] });
+  }
+
+  addHelper(matchId: string, list: HelperList, name: string, note: string): void {
+    const n = name.trim();
+    const m = this.matches().find(x => x.id === matchId);
+    if (!n || !m) return;
+    const h: Helper = { id: newId(), name: n, note: note.trim() };
+    this.updateMatch(matchId, { [list]: [...m[list], h] });
+  }
+
+  removeHelper(matchId: string, list: HelperList, helperId: string): void {
+    const m = this.matches().find(x => x.id === matchId);
+    if (m) this.updateMatch(matchId, { [list]: m[list].filter(h => h.id !== helperId) });
+  }
+
+  addCar(matchId: string, driver: string, seats: number): void {
+    const d = driver.trim();
+    const m = this.matches().find(x => x.id === matchId);
+    if (!d || !m) return;
+    const car: Car = { id: newId(), driver: d, seats: Math.max(0, Math.round(seats)) };
+    this.updateMatch(matchId, { cars: [...m.cars, car] });
+  }
+
+  setCarSeats(matchId: string, carId: string, seats: number): void {
+    const m = this.matches().find(x => x.id === matchId);
+    if (m) this.updateMatch(matchId, { cars: m.cars.map(c => (c.id === carId ? { ...c, seats: Math.max(0, seats) } : c)) });
+  }
+
+  removeCar(matchId: string, carId: string): void {
+    const m = this.matches().find(x => x.id === matchId);
+    if (m) this.updateMatch(matchId, { cars: m.cars.filter(c => c.id !== carId) });
+  }
+
+  /** Start playing-time tracking for a match with the players who actually showed up. */
+  startMatchGame(matchId: string, presentIds: string[], settings: GameSettings): void {
+    const m = this.matches().find(x => x.id === matchId);
+    if (!m) return;
+    const gameId = this.newGame(presentIds, settings, m.opponent, matchId);
+    this.updateMatch(matchId, { gameId });
   }
 
   // ---------- game lifecycle ----------
 
-  newGame(presentIds: string[], settings: GameSettings, opponent: string): void {
+  newGame(presentIds: string[], settings: GameSettings, opponent: string, matchId?: string): string {
     const players = this.roster().filter(p => presentIds.includes(p.id));
     const starters = E.suggestStarters(players.map(p => p.id), this.history(), settings.onCourt);
     this.settings.set({ ...settings });
-    this.game.set(E.createGame({ id: newId(), now: Date.now(), settings, players, starters, opponent }));
+    const game = E.createGame({ id: newId(), now: Date.now(), settings, players, starters, opponent });
+    this.game.set(matchId ? { ...game, matchId } : game);
     this.viewingId.set(null);
+    return game.id;
   }
 
   suggestStarters(): void {
@@ -134,6 +228,8 @@ export class CourtStore {
   }
 
   discardGame(): void {
+    const g = this.game();
+    if (g?.matchId) this.updateMatch(g.matchId, { gameId: undefined });
     this.game.set(null);
   }
 
@@ -143,6 +239,7 @@ export class CourtStore {
     if (g?.status === 'finished') {
       this.archive(g);
       this.game.set(null);
+      this.openMatchId.set(g.matchId ?? null);
     }
   }
 
@@ -185,11 +282,12 @@ export class CourtStore {
 
   deleteGame(id: string): void {
     this.history.update(h => h.filter(g => g.id !== id));
+    this.matches.update(ms => ms.map(m => (m.gameId === id ? { ...m, gameId: undefined } : m)));
     if (this.viewingId() === id) this.viewingId.set(null);
   }
 
   exportBackup(): string {
-    const b: Backup = { app: 'courtside', version: 1, roster: this.roster(), history: this.history() };
+    const b: Backup = { app: 'courtside', version: 2, roster: this.roster(), history: this.history(), matches: this.matches() };
     return JSON.stringify(b, null, 2);
   }
 
@@ -200,6 +298,7 @@ export class CourtStore {
       if (b.app !== 'courtside' || !Array.isArray(b.roster) || !Array.isArray(b.history)) return false;
       this.roster.set(b.roster);
       this.history.set(b.history);
+      this.matches.set(Array.isArray(b.matches) ? b.matches : []);
       return true;
     } catch {
       return false;

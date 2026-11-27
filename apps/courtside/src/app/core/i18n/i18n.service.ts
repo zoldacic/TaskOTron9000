@@ -12,7 +12,8 @@ const STORAGE_KEY = 'cs.lang';
 function initialLang(): Lang {
   const stored = loadJson<string | null>(STORAGE_KEY, null);
   if (stored === 'sv' || stored === 'en') return stored;
-  return typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('sv') ? 'sv' : 'en';
+  // The club is Swedish: Swedish unless the phone is explicitly set to English.
+  return typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en') ? 'en' : 'sv';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -30,6 +31,14 @@ export class I18nService {
     if (!params) return template;
     return template.replace(/\{(\w+)\}/g, (_, name) =>
       name in params ? String(params[name]) : `{${name}}`);
+  }
+
+  /** "Sat 5 Dec" / "lör 5 dec." for a yyyy-mm-dd string, in local time. */
+  matchDate(iso: string): string {
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    return new Date(y, m - 1, d).toLocaleDateString(this.lang() === 'sv' ? 'sv-SE' : 'en-GB',
+      { weekday: 'short', day: 'numeric', month: 'short' });
   }
 
   /** "27 Nov" / "27 nov." in the active language. */

@@ -1,15 +1,26 @@
-# Courtside — fair playing time for kids' basketball
+# Skellefteå KFUM Basket — team app
 
-A phone-first, offline web app (installable PWA) that tracks how long each player has been on the
-court during a game, tells the coach when it's time to sub and who should go in and out, and keeps
-season totals so minutes and starts even out over the year. English and Swedish.
+A phone-first, offline web app (installable PWA) for Skellefteå KFUM Basket, in the club's blue and
+white. The coach keeps the team's players, plans each match (date, time, location, home/away, which
+players are called up, kiosk and score-table volunteers for home games, cars and seats for away
+games) and, on game day, tracks fair playing time. Swedish by default, English available.
+(The folder is still called `courtside`, the app's working name.)
 
 Lives inside the TaskOTron9000 repo for now but shares **nothing** with it — its own `package.json`,
 build and tests. It can be moved to its own repository as-is.
 
-## Features (MVP)
-- **Team** — add players once (number + name).
-- **Game setup** — who's here today, periods × minutes, players on court (1–5), sub reminder interval.
+## Features
+- **Spelare (Players)** — everyone in the team, added once (number + name).
+- **Matcher (Matches)** — upcoming and played matches. Each card shows date/time, home/away, location,
+  number of players and anything still missing (no players, no location, kiosk or score table not
+  staffed, no cars / seats missing).
+- **Match page** — opponent, date, time, location, home/away; pick the players for the match from the
+  team. *Home*: two lists of people with optional task — **Kiosk & fika** and **Sekretariat** (score
+  sheet, game clock, shot clock). *Away*: **Skjuts** — each driver and how many players their car
+  takes, compared with the number of picked players (green when everyone has a seat, red with how
+  many seats are missing).
+- **Game day** — from the match page: uncheck no-shows, set periods × minutes, players on court and
+  the sub reminder, then start playing-time tracking. Afterwards the match links to its summary.
 - **Fair starting lineup** — suggested from the season: fewest starts first, then fewest average minutes.
 - **Live game** — big period clock with one Start/Pause button that stops every player clock at once.
   Court and bench cards show minutes played, the current stint / wait, and ± versus the team average.
@@ -45,7 +56,8 @@ host (GitHub Pages, Netlify, Cloudflare Pages…), open it in Chrome and choose 
   fully covered by `game-engine.spec.ts`.
 - `src/app/core/court.store.ts` — signal store: persistence, 250 ms tick, vibration, wake lock, archive.
 - `src/app/core/i18n/` — `en.ts` / `sv.ts` (a missing SV key is a type error).
-- `src/app/features/` — `team`, `setup`, `live`, `summary`, `history` components.
+- `src/app/core/match-util.ts` — seat check, upcoming/past split, "still missing" checks (`match-util.spec.ts`).
+- `src/app/features/` — `team`, `match-list`, `match-detail`, `helper-list`, `live`, `summary`, `history`.
 - `src/app/core/dialog.service.ts` — in-app confirm/alert (native dialogs are suppressed in some hosts).
 
 ## Ideas for next versions
