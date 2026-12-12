@@ -371,7 +371,7 @@ export const en = {
   'import.parseRows': 'Parse rows',
   'import.loadSample': 'Load sample',
   'import.clear': 'Clear',
-  'import.help': 'Dates and amounts are auto-detected (currency symbols, +/- signs and thousands separators are handled). Importing a file appends its rows to the box below; the bank (SEB or OKQ8) is recognised from the file itself. The selected bank account is attached to every imported task. An account can only be deleted while no saved task uses it.',
+  'import.help': 'Dates and amounts are auto-detected (currency symbols, +/- signs and thousands separators are handled). Importing a file appends its rows to the box below; the bank is recognised from the file itself (SEB CSV or PDF statement, OKQ8 CSV). The selected bank account is attached to every imported task. An account can only be deleted while no saved task uses it.',
   'import.preview': 'Preview',
   'import.filterTitle': 'Filter by title…',
   'import.filterNoMatch': 'No rows match “{query}”.',
@@ -413,6 +413,7 @@ export const en = {
   'import.amountNone': 'no amount',
   'import.fileNoRows': 'No rows found in “{name}”.',
   'import.fileReadError': 'Couldn’t read “{name}”.',
+  'import.filePdfUnknown': '“{name}” isn’t an SEB statement PDF. PDF import reads SEB’s “Utskrift från internetbanken”; for other banks, use their CSV export.',
   'import.fileUnknownFormat': '“{name}” doesn’t look like a supported bank export.',
   // ---- import: voice control of the preview ----
   'import.voice.start': 'Voice',

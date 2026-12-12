@@ -115,7 +115,7 @@ public static partial class ImportParser
                 .Where(kv => kv.Key.Length > 0 && norm.Contains(kv.Key, StringComparison.Ordinal))
                 .OrderByDescending(kv => kv.Key.Length)
                 .Select(kv => kv.Value)
-                .FirstOrDefault();
+                .FirstOrDefault() ?? ShortenedTitleDefault(norm, titleDefaults);
             var catIds = def is not null ? new List<string>(def.CatIds) : new List<string>();
             var mainId = def?.MainId;
 
@@ -123,6 +123,34 @@ public static partial class ImportParser
         }
         return rows;
     }
+
+    /// <summary>How much of the text SEB's PDF statement keeps (it also collapses double spaces).</summary>
+    public const int PdfTitleChars = 12;
+
+    /// <summary>
+    /// For a title SEB's PDF statement has cut short ("AKADEMIKERNA" for "AKADEMIKERNAS A-KASSA"):
+    /// the saved default whose longer remembered text starts with it. When several do and they
+    /// disagree ("SKELLEFTEÅ K" could be the council or the power company), none is used.
+    /// </summary>
+    internal static TitleDefaultEntry? ShortenedTitleDefault(
+        string norm, IReadOnlyDictionary<string, TitleDefaultEntry> titleDefaults)
+    {
+        var shortened = Spaces().Replace(norm, " ").Trim();
+        if (shortened.Length < PdfTitleChars - 2 || shortened.Length > PdfTitleChars) return null;
+        var hits = titleDefaults
+            .Where(kv => kv.Key.Length > shortened.Length
+                && Spaces().Replace(kv.Key, " ").StartsWith(shortened, StringComparison.Ordinal))
+            .Select(kv => kv.Value)
+            .ToList();
+        if (hits.Count == 0) return null;
+        var first = hits[0];
+        var agree = hits.All(h => h.MainId == first.MainId
+            && h.CatIds.OrderBy(c => c, StringComparer.Ordinal).SequenceEqual(first.CatIds.OrderBy(c => c, StringComparer.Ordinal)));
+        return agree ? first : null;
+    }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     private static string Pad(string numeric) => int.Parse(numeric).ToString("D2", CultureInfo.InvariantCulture);
 }

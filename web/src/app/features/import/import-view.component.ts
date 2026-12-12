@@ -7,6 +7,7 @@ import { BankAccount, ImportRow } from '../../models';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
 import { decodeBankFile, detectBankFileType, parseBankFile } from '../../core/bank-import';
+import { isPdf, isSebPdfText, parseSebPdfLines, pdfTextLines } from '../../core/bank-pdf';
 
 // Preview filter on whether a row already carries subcategories.
 type SubFilter = 'any' | 'has' | 'none';
@@ -67,7 +68,7 @@ type DupFilter = 'any' | 'only' | 'none';
           </div>
           <div class="file-import">
             <span class="file-label">{{ store.t('import.importFile') }}</span>
-            <input #fileInput type="file" accept=".csv,text/csv" hidden (change)="onFile($event)" />
+            <input #fileInput type="file" accept=".csv,text/csv,.pdf,application/pdf" hidden (change)="onFile($event)" />
             <button class="btn btn-secondary" (click)="fileInput.click()">{{ store.t('import.chooseFile') }}</button>
             @if (fileError()) { <span class="file-error">{{ fileError() }}</span> }
           </div>
@@ -516,6 +517,10 @@ export class ImportViewComponent {
     try {
       // The bank is read off the file's header row — each one needs its own decoding.
       const bytes = await file.arrayBuffer();
+      if (isPdf(bytes)) {
+        await this.onPdf(file.name, bytes);
+        return;
+      }
       const type = detectBankFileType(bytes);
       if (type === null) {
         this.fileError.set(this.store.t('import.fileUnknownFormat', { name: file.name }));
@@ -532,6 +537,18 @@ export class ImportViewComponent {
     } finally {
       input.value = ''; // let the same file be re-selected
     }
+  }
+
+  /** SEB's PDF statement; any other PDF (or a scanned one, with no text) is refused. */
+  private async onPdf(name: string, bytes: ArrayBuffer): Promise<void> {
+    const lines = await pdfTextLines(bytes);
+    if (!isSebPdfText(lines)) {
+      this.fileError.set(this.store.t('import.filePdfUnknown', { name }));
+      return;
+    }
+    const rows = parseSebPdfLines(lines);
+    if (rows.length === 0) this.fileError.set(this.store.t('import.fileNoRows', { name }));
+    else this.store.appendImportRows(rows);
   }
 
   selectValueStr(e: Event): string { return (e.target as HTMLSelectElement).value; }

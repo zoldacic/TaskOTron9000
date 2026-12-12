@@ -135,4 +135,38 @@ public class ImportParserTests
         Assert.False(rows[0].Ok);
         Assert.Null(rows[0].Amount);
     }
+
+    // ---- titles cut short by SEB's PDF statement ----
+
+    private static readonly Dictionary<string, TitleDefaultEntry> LongRules = new()
+    {
+        ["akademikernas a-kassa"] = new("bills", ["akassa"]),
+        ["skellefteå kraftaktiebol"] = new("home", ["el"]),
+        ["skellefteå kommun teknis"] = new("home", ["vatten"]),
+        ["ica"] = new("food", ["mat"]),
+    };
+
+    [Fact]
+    public void Shortened_pdf_title_uses_the_longer_rule_it_starts()
+    {
+        var row = ImportParser.Parse("2026-01-30\tAKADEMIKERNA\t-140.00", LongRules).Single();
+        Assert.Equal("bills", row.MainId);
+        Assert.Equal(["akassa"], row.CatIds);
+    }
+
+    [Fact]
+    public void Shortened_pdf_title_matching_rules_that_disagree_gets_none()
+    {
+        var row = ImportParser.Parse("2026-01-30\tSKELLEFTEÅ K\t-3554.00", LongRules).Single();
+        Assert.Null(row.MainId);
+        Assert.Empty(row.CatIds);
+    }
+
+    [Fact]
+    public void Contained_rule_still_wins_and_short_titles_are_not_prefix_matched()
+    {
+        Assert.Equal("food", ImportParser.Parse("2026-01-02\tMAXI ICA STO\t-663.75", LongRules).Single().MainId);
+        // "AKADEMI" is too short to be a cut-off PDF text.
+        Assert.Null(ImportParser.Parse("2026-01-02\tAKADEMI\t-1.00", LongRules).Single().MainId);
+    }
 }

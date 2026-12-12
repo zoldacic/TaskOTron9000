@@ -12,8 +12,14 @@ import { ImportRow, Todo } from '../models';
  * Titles are compared case-insensitively with collapsed whitespace, amounts to
  * the cent, dates as their ISO strings.
  */
+/** How much of a title SEB's PDF statement keeps. */
+const TITLE_CHARS = 12;
+
 export function dupSignature(title: string, amount: number | null, date: string | null): string {
-  const t = title.trim().replace(/\s+/g, ' ').toLowerCase();
+  // Only the first 12 characters count: SEB's PDF statement cuts the text there (and collapses
+  // double spaces), so "APOTEKET AVI/26-01-06" from the CSV and "Apoteket Avi" from the PDF
+  // are the same transaction.
+  const t = title.trim().toLowerCase().slice(0, TITLE_CHARS).replace(/\s+/g, ' ').trim();
   return `${t}|${amount == null ? '' : amount.toFixed(2)}|${date ?? ''}`;
 }
 

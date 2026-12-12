@@ -19,6 +19,14 @@ describe('dupSignature', () => {
     expect(dupSignature('  ACME   Corp ', -1, null)).toBe(dupSignature('acme corp', -1, null));
   });
 
+  it('compares only the first 12 characters, as SEB\'s PDF statement cuts the text there', () => {
+    expect(dupSignature('APOTEKET AVI/26-01-06', -135.15, '2026-01-07')).toBe(dupSignature('Apoteket Avi', -135.15, '2026-01-07'));
+    expect(dupSignature('AKADEMIKERNAS  A-KASSA', -140, null)).toBe(dupSignature('AKADEMIKERNA', -140, null));
+    expect(dupSignature('AIMO  AIMO P/26-03-22', -6, null)).toBe(dupSignature('Aimo Aimo P', -6, null));
+    expect(dupSignature('MAX BURGERS /26-01-06', -99, null)).toBe(dupSignature('MAX BURGERS', -99, null));
+    expect(dupSignature('MAXI ICA STO', -1, null)).not.toBe(dupSignature('MAXI ICA', -1, null));
+  });
+
   it('compares amounts to the cent and keeps "no amount" distinct from zero', () => {
     expect(dupSignature('a', 120.5, null)).toBe(dupSignature('a', 120.5, null));
     expect(dupSignature('a', null, null)).not.toBe(dupSignature('a', 0, null));
