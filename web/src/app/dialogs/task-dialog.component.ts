@@ -134,7 +134,7 @@ import { fmtMoney } from '../core/money-util';
           @if (d.id != null) {
             <label class="check mt">
               <input type="checkbox" [checked]="d.applyAll" (change)="toggleApplyAll($event)">
-              <span>{{ store.t('dialog.task.applyAll', { count: store.draftMatchCount(), match: d.match }) }}</span>
+              <span>{{ store.t('dialog.task.applyAll', { count: store.draftMatchCount(), match: d.match }) }}{{ d.onlyAmount && store.draftAmount() != null ? store.t('dialog.atAmount', { amount: money(store.draftAmount()!) }) : '' }}</span>
             </label>
             @if (d.applyAll && store.draftAmount() != null) {
               <label class="check sub-check">

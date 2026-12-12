@@ -230,6 +230,7 @@ export const sv: Record<TranslationKey, string> = {
   'dialog.importCat.subcategories': 'Underkategorier',
   'dialog.importCat.note': 'Anteckning',
   'dialog.importCat.notePlaceholder': 'Något värt att minnas?',
+  'dialog.atAmount': ' på {amount}',
   'dialog.importCat.applyAll': 'Tillämpa på alla {count} rader som innehåller "{match}"',
   'dialog.importCat.applyAllHint': 'Markera en del av titeln för att träffa fler rader:',
   'dialog.importCat.remember': 'Kom ihåg för framtida importer av rader som matchar ”{match}”',

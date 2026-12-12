@@ -66,11 +66,11 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
 
           <label class="check">
             <input type="checkbox" [checked]="c.applyAll" (change)="flag('applyAll', $event)">
-            <span>{{ store.t('dialog.importCat.applyAll', { count: matchCount(), match: c.match }) }}</span>
+            <span>{{ store.t('dialog.importCat.applyAll', { count: matchCount(), match: c.match }) }}{{ atAmount() }}</span>
           </label>
           <label class="check">
             <input type="checkbox" [checked]="c.remember" (change)="flag('remember', $event)">
-            <span>{{ store.t('dialog.importCat.remember', { match: c.match }) }}</span>
+            <span>{{ store.t('dialog.importCat.remember', { match: c.match }) }}{{ atAmount() }}</span>
           </label>
           @if ((c.applyAll || c.remember) && c.amount != null) {
             <label class="check sub-check">
@@ -154,6 +154,12 @@ export class ImportCatDialogComponent {
   value(e: Event): string { return (e.target as HTMLTextAreaElement).value; }
 
   money(n: number): string { return fmtMoney(n); }
+
+  /** " at −2 500.00" after both labels while the amount limit is on, so each says what it will do. */
+  atAmount(): string {
+    const c = this.store.importCat();
+    return c?.onlyAmount && c.amount != null ? this.store.t('dialog.atAmount', { amount: fmtMoney(c.amount) }) : '';
+  }
 
   flag(k: 'applyAll' | 'remember' | 'onlyAmount', e: Event): void {
     this.store.setImportCatFlag(k, (e.target as HTMLInputElement).checked);
