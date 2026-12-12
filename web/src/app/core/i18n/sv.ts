@@ -156,6 +156,8 @@ export const sv: Record<TranslationKey, string> = {
   'query.minPlaceholder': 'min',
   'query.maxPlaceholder': 'max',
   'query.absoluteValue': 'absolutvärde',
+  'query.showOne': 'Visa 1 uppgift',
+  'query.showMany': 'Visa {count} uppgifter',
   'query.clear': 'Rensa',
   'query.saveQuery': 'Spara sökning…',
   'query.type.any': 'Alla',

@@ -92,6 +92,10 @@ import { IconComponent } from '../../shared/icon.component';
         <span class="spacer"></span>
         <button class="btn btn-secondary" (click)="store.openSaveQuery()"
                 [disabled]="!store.queryActive()">{{ store.t('query.saveQuery') }}</button>
+        <!-- The filter applies as it changes; this closes the panel to show the result (no save needed). -->
+        <button class="btn btn-primary show" (click)="store.queryPanelOpen.set(false)">
+          {{ store.t(count() === 1 ? 'query.showOne' : 'query.showMany', { count: count() }) }}
+        </button>
       </div>
     </div>
   `,
@@ -113,7 +117,12 @@ import { IconComponent } from '../../shared/icon.component';
     .range { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     .num { max-width: 110px; font-family: var(--font-mono); }
     .dash { color: var(--muted); }
-    .actions { display: flex; align-items: center; gap: 10px; }
+    .actions {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      /* Keep the buttons in reach at the bottom of the panel while it scrolls. */
+      position: sticky; bottom: -20px; margin: 0 -24px -20px; padding: 12px 24px;
+      background: var(--color-bg); border-top: 1px solid var(--color-divider);
+    }
     .spacer { flex: 1; }
 
     /* On a small screen the task list hides while the panel is open (see tasks-view), so the
@@ -121,6 +130,8 @@ import { IconComponent } from '../../shared/icon.component';
     @media (max-width: 860px) {
       :host { flex: 1; }
       .panel { max-height: none; height: 100%; padding: 12px 16px 16px; }
+      .actions { bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px; }
+      .show { flex: 1 1 100%; order: -1; }
     }
   `],
 })
@@ -142,6 +153,7 @@ export class QueryPanelComponent {
   ];
 
   q() { return this.store.queryDraft(); }
+  count() { return this.store.visibleTodos().length; }
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }
   selectVal(e: Event): string | null { return (e.target as HTMLSelectElement).value || null; }

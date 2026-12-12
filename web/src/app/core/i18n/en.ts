@@ -156,6 +156,8 @@ export const en = {
   'query.minPlaceholder': 'min',
   'query.maxPlaceholder': 'max',
   'query.absoluteValue': 'absolute value',
+  'query.showOne': 'Show 1 task',
+  'query.showMany': 'Show {count} tasks',
   'query.clear': 'Clear',
   'query.saveQuery': 'Save query…',
   'query.type.any': 'Any',
