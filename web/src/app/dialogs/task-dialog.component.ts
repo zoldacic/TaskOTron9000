@@ -3,6 +3,7 @@ import { TaskStore } from '../core/task.store';
 import { IconComponent } from '../shared/icon.component';
 import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
 import { toISO, addDays, startOfToday, dueLabel } from '../core/date-util';
+import { RECURRENCES } from '../models';
 
 @Component({
   selector: 'app-task-dialog',
@@ -50,6 +51,22 @@ import { toISO, addDays, startOfToday, dueLabel } from '../core/date-util';
               <span class="human">{{ humanDate() }}</span>
             </div>
           </div>
+
+          @if (d.dateKind !== 'transaction') {
+            <div class="field mt">
+              <span class="kicker">{{ store.t('dialog.task.repeats') }}</span>
+              <div class="presets">
+                @for (r of recurrences; track r) {
+                  <button class="btn preset" [class.on]="d.recurrence === r" (click)="patch({ recurrence: r })">
+                    {{ store.recurrenceLabel(r) }}
+                  </button>
+                }
+              </div>
+              @if (d.recurrence !== 'none') {
+                <span class="repeat-hint">{{ store.t('dialog.task.repeatsHint') }}</span>
+              }
+            </div>
+          }
 
           @if (d.dateKind === 'transaction') {
             <label class="field mt">
@@ -159,6 +176,7 @@ import { toISO, addDays, startOfToday, dueLabel } from '../core/date-util';
     .acct { max-width: 240px; }
     .note { resize: vertical; min-height: 60px; font-family: inherit; line-height: 1.5; }
     .human { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+    .repeat-hint { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
     .cat-main { font-weight: 700; font-size: 12px; margin: 10px 0 6px; }
     .req { color: var(--color-accent); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -185,6 +203,7 @@ import { toISO, addDays, startOfToday, dueLabel } from '../core/date-util';
 })
 export class TaskDialogComponent {
   store = inject(TaskStore);
+  readonly recurrences = RECURRENCES;
 
   presets = computed(() => {
     const now = startOfToday();

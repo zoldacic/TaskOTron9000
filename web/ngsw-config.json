@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.html",
+  "assetGroups": [
+    {
+      "name": "app",
+      "installMode": "prefetch",
+      "resources": {
+        "files": ["/favicon.ico", "/index.html", "/manifest.webmanifest", "/*.css", "/*.js"]
+      }
+    },
+    {
+      "name": "assets",
+      "installMode": "lazy",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": ["/**/*.(svg|png|ico|webmanifest|woff|woff2)"]
+      }
+    }
+  ],
+  "dataGroups": [
+    {
+      "name": "data-read",
+      "urls": [
+        "/api/auth/status",
+        "/api/todos",
+        "/api/categories",
+        "/api/title-defaults",
+        "/api/bank-accounts",
+        "/api/saved-queries",
+        "/api/report*",
+        "/api/budgets",
+        "/api/budgets/**",
+        "/api/ask/status"
+      ],
+      "cacheConfig": {
+        "strategy": "freshness",
+        "timeout": "5s",
+        "maxSize": 300,
+        "maxAge": "90d"
+      }
+    }
+  ],
+  "navigationUrls": ["/**", "!/api/**", "!/healthz", "!/**/*.*"]
+}

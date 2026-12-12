@@ -39,6 +39,8 @@ public static class ReportBuilder
     /// is "main" these are main ids; when "sub" they are sub ids.
     /// </param>
     /// <param name="groupBy">"main" filters/breaks down by main category; "sub" by sub category.</param>
+    /// <param name="granularity">"day", "week" or "month" for <see cref="ReportResult.Buckets"/>;
+    /// null picks one from the length of the range (the report view's behaviour).</param>
     public static ReportResult Build(
         IEnumerable<ReportTask> tasks,
         DateOnly repStart,
@@ -46,25 +48,14 @@ public static class ReportBuilder
         IReadOnlyCollection<string>? repSel,
         string groupBy,
         IReadOnlyList<ReportMain> mains,
-        IReadOnlyList<ReportSub> subs)
+        IReadOnlyList<ReportSub> subs,
+        string? granularity = null)
     {
         var bySub = groupBy == "sub";
-        var universe = bySub ? subs.Select(s => s.Id) : mains.Select(m => m.Id);
-        var repSet = repSel is null
-            ? new HashSet<string>(universe) { Uncategorized }
-            : new HashSet<string>(repSel);
+        var repSet = SelectionSet(repSel, groupBy, mains, subs);
+        var included = Selector(repStart, repEnd, repSel, groupBy, mains, subs);
 
-        // A task is included when its selection key matches the chosen set. In "sub"
-        // mode the key is any of its subs; in "main" mode its single main. Tasks with
-        // no key (no subs / no main) fall under the "__none__" bucket.
-        bool Included(ReportTask t) => bySub
-            ? (t.CatIds.Count > 0 ? t.CatIds.Any(c => repSet.Contains(c)) : repSet.Contains(Uncategorized))
-            : (!string.IsNullOrEmpty(t.MainId) ? repSet.Contains(t.MainId) : repSet.Contains(Uncategorized));
-
-        var repTasks = tasks.Where(t =>
-                t.Amount is not null
-                && t.Due is DateOnly d && d >= repStart && d <= repEnd
-                && Included(t))
+        var repTasks = tasks.Where(included)
             .Select(t => (Due: t.Due!.Value, Amount: t.Amount!.Value, t.MainId, t.CatIds))
             .ToList();
 
@@ -123,7 +114,7 @@ public static class ReportBuilder
         // it accumulates one point per day rather than interpolating across a week/month.
         // Favour finer auto buckets: weeks cover up to ~18 months, months only beyond that.
         var spanDays = (repEnd.DayNumber - repStart.DayNumber) + 1;
-        var gran = spanDays <= 16 ? "day" : spanDays <= 550 ? "week" : "month";
+        var gran = granularity ?? (spanDays <= 16 ? "day" : spanDays <= 550 ? "week" : "month");
 
         // Build the time series at a given granularity: each slot carries its net and the
         // per-category parts (aligned to catAgg order) so the chart can color per category.
@@ -189,4 +180,32 @@ public static class ReportBuilder
     }
 
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd");
+
+    private static HashSet<string> SelectionSet(
+        IReadOnlyCollection<string>? repSel, string groupBy, IReadOnlyList<ReportMain> mains, IReadOnlyList<ReportSub> subs)
+    {
+        var universe = groupBy == "sub" ? subs.Select(s => s.Id) : mains.Select(m => m.Id);
+        return repSel is null
+            ? new HashSet<string>(universe) { Uncategorized }
+            : new HashSet<string>(repSel);
+    }
+
+    /// <summary>
+    /// Whether a task counts in a report: it has an amount, a date in the range, and its
+    /// selection key matches the chosen set. In "sub" mode the key is any of its subs; in
+    /// "main" mode its single main. Tasks with no key fall under "__none__". Shared with the
+    /// Excel export so its transaction list holds exactly the tasks behind the totals.
+    /// </summary>
+    public static Func<ReportTask, bool> Selector(
+        DateOnly repStart, DateOnly repEnd, IReadOnlyCollection<string>? repSel, string groupBy,
+        IReadOnlyList<ReportMain> mains, IReadOnlyList<ReportSub> subs)
+    {
+        var bySub = groupBy == "sub";
+        var repSet = SelectionSet(repSel, groupBy, mains, subs);
+        return t => t.Amount is not null
+            && t.Due is DateOnly d && d >= repStart && d <= repEnd
+            && (bySub
+                ? (t.CatIds.Count > 0 ? t.CatIds.Any(c => repSet.Contains(c)) : repSet.Contains(Uncategorized))
+                : (!string.IsNullOrEmpty(t.MainId) ? repSet.Contains(t.MainId) : repSet.Contains(Uncategorized)));
+    }
 }

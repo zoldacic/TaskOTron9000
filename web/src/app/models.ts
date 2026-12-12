@@ -1,6 +1,9 @@
 // TypeScript mirrors of the backend DTOs (src/TaskOTron.Api/Dtos/Dtos.cs).
 
 export type DateKind = 'due' | 'transaction';
+/** How often a "do it by" task comes back; ticking it off creates the next one (server-side). */
+export type Recurrence = 'none' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+export const RECURRENCES: readonly Recurrence[] = ['none', 'weekly', 'monthly', 'quarterly', 'yearly'];
 
 export interface Todo {
   id: number;
@@ -14,6 +17,7 @@ export interface Todo {
   bankAccountId: string | null;
   note: string | null; // free-text note; null = no note
   doneAt: string | null; // ISO yyyy-MM-dd the task was ticked off; null while open. Server-set.
+  recurrence?: Recurrence; // always sent by the server; optional so fixtures can leave it out
 }
 
 export interface TodoWrite {
@@ -25,6 +29,14 @@ export interface TodoWrite {
   catIds: string[];
   bankAccountId: string | null;
   note: string | null;
+  recurrence: Recurrence;
+}
+
+/** One automatic (or manual) database backup on the server. */
+export interface Backup {
+  name: string; // taskotron-yyyyMMdd-HHmmss.db
+  taken: string; // local time, yyyy-MM-ddTHH:mm:ss
+  size: number; // bytes
 }
 
 export interface Main {
@@ -154,6 +166,13 @@ export interface ImportRow {
   mainId: string | null; // required main category; null until defaulted client-side
   catIds: string[];
   note: string; // per-row note, entered client-side; '' = none
+  /** Where the categories came from: a saved title default, a suggestion learned from earlier
+   *  tasks, or the user (dialog or voice). Unset: the batch default category. Client-side only. */
+  origin?: 'saved' | 'suggested' | 'manual';
+  /** True while mainId is the batch default, so changing that default updates this row. */
+  mainFromBatch?: boolean;
+  /** For a suggested row: how many earlier tasks it is based on, and one of their titles. */
+  suggestion?: { count: number; example: string };
 }
 
 export interface ImportCommitRow {

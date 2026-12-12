@@ -1,3 +1,14 @@
+@if (conn.offline()) {
+  <div class="conn-banner" role="status">
+    <span>{{ store.t('offline.banner') }}</span>
+    <button type="button" class="conn-btn" (click)="conn.check()">{{ store.t('offline.retry') }}</button>
+  </div>
+} @else if (conn.updateReady()) {
+  <div class="conn-banner update" role="status">
+    <span>{{ store.t('offline.update') }}</span>
+    <button type="button" class="conn-btn" (click)="conn.reload()">{{ store.t('offline.reload') }}</button>
+  </div>
+}
 @if (auth.hasAccess()) {
   <div class="shell">
     <app-title-bar />

@@ -13,3 +13,6 @@ taskotron-migration-*.zip
 
 # Claude Code local (per-machine) settings
 .claude/settings.local.json
+
+# Automatic database backups (personal data)
+src/TaskOTron.Api/backups/

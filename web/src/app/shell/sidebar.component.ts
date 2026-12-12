@@ -36,6 +36,9 @@ import { IconComponent } from '../shared/icon.component';
         <a class="nav" routerLink="/ask" routerLinkActive="active" (click)="store.closeSidebar()">
           <app-icon name="sparkles" /><span>{{ store.t('nav.ask') }}</span>
         </a>
+        <a class="nav" routerLink="/backups" routerLinkActive="active" (click)="store.closeSidebar()">
+          <app-icon name="clock" /><span>{{ store.t('nav.backups') }}</span>
+        </a>
       </nav>
 
       <!-- smart lists -->

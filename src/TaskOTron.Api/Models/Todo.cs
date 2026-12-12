@@ -35,4 +35,11 @@ public class Todo
     // Many-to-many with Sub (the prototype's catIds[]). Zero-to-many, and a sub
     // may belong to a different main than MainId.
     public ICollection<Sub> Categories { get; set; } = new List<Sub>();
+
+    // How often the task comes back; ticking off a repeating task creates the next one.
+    public Recurrence Recurrence { get; set; } = Recurrence.None;
+
+    // Set on a task created by ticking off a repeating one: the id of that task. Lets un-ticking
+    // remove the copy again. A plain column, not a foreign key — deleting the parent is fine.
+    public int? RecurrenceParentId { get; set; }
 }

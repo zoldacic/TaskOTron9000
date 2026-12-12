@@ -34,5 +34,9 @@ export const routes: Routes = [
     path: 'ask',
     loadComponent: () => import('./features/ask/ask-view.component').then((m) => m.AskViewComponent),
   },
+  {
+    path: 'backups',
+    loadComponent: () => import('./features/backups/backups-view.component').then((m) => m.BackupsViewComponent),
+  },
   { path: '**', redirectTo: 'start' },
 ];

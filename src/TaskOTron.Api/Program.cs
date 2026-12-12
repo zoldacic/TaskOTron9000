@@ -23,6 +23,9 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseSqlite(builder.Configuration.GetConnectionString("Default")
         ?? "Data Source=taskotron.db"));
 
+// Daily copies of the database (see Backup in appsettings.json): it holds the only copy of real data.
+builder.Services.AddHostedService<DatabaseBackupService>();
+
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -136,6 +139,7 @@ app.MapImportEndpoints();
 app.MapReportEndpoints();
 app.MapBudgetEndpoints();
 app.MapAskEndpoints();
+app.MapBackupEndpoints();
 
 // Always-on health check (used by the start-app/restart-backend skills), kept off "/" itself
 // so a built SPA can own the root path instead of a JSON blob.

@@ -26,6 +26,9 @@ import { fmtMoney } from '../../core/money-util';
         <div class="title" [class.done]="todo.done">{{ todo.title }}</div>
         <div class="meta">
           @if (badge()) { <span class="due" [style.color]="dueColor()">{{ badge() }}</span> }
+          @if (todo.recurrence && todo.recurrence !== 'none') {
+            <span class="repeat" [title]="store.t('row.repeatsHint')">↻ {{ store.recurrenceLabel(todo.recurrence) }}</span>
+          }
           @if (store.accountName(todo.bankAccountId); as acct) {
             <span class="tag tag-account"><app-icon name="upload" [size]="11" /> {{ acct }}</span>
           }
@@ -66,6 +69,7 @@ import { fmtMoney } from '../../core/money-util';
     .title.done { text-decoration: line-through; color: color-mix(in srgb, var(--color-text) 42%, transparent); }
     .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .note { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--muted); white-space: pre-wrap; }
+    .repeat { font-family: var(--font-mono); font-size: 11px; color: var(--color-accent); }
     .due {
       display: inline-flex; align-items: center; gap: 5px;
       font-family: var(--font-mono); font-size: 11px; font-weight: 700;
