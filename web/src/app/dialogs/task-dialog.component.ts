@@ -4,6 +4,7 @@ import { IconComponent } from '../shared/icon.component';
 import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
 import { toISO, addDays, startOfToday, dueLabel } from '../core/date-util';
 import { RECURRENCES } from '../models';
+import { fmtMoney } from '../core/money-util';
 
 @Component({
   selector: 'app-task-dialog',
@@ -135,6 +136,12 @@ import { RECURRENCES } from '../models';
               <input type="checkbox" [checked]="d.applyAll" (change)="toggleApplyAll($event)">
               <span>{{ store.t('dialog.task.applyAll', { count: store.draftMatchCount(), match: d.match }) }}</span>
             </label>
+            @if (d.applyAll && store.draftAmount() != null) {
+              <label class="check sub-check">
+                <input type="checkbox" [checked]="d.onlyAmount" (change)="patch({ onlyAmount: checked($event) })">
+                <span>{{ store.t('dialog.task.onlyAmount', { amount: money(store.draftAmount()!) }) }}</span>
+              </label>
+            }
             @if (d.applyAll) {
               <div class="match-picker">
                 <span class="match-hint">{{ store.t('dialog.task.applyAllHint') }}</span>
@@ -191,6 +198,7 @@ import { RECURRENCES } from '../models';
     .del:hover { color: var(--color-danger); }
     .check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
     .check input { accent-color: var(--color-accent); width: 16px; height: 16px; }
+    .sub-check { margin: 8px 0 0 24px; }
     .match-picker { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 24px; }
     .match-hint { font-size: 12px; color: var(--muted-strong); }
     .match-title {
@@ -227,6 +235,8 @@ export class TaskDialogComponent {
     if (text.trim()) this.store.setDraftMatch(text);
   }
 
+  checked(e: Event): boolean { return (e.target as HTMLInputElement).checked; }
+  money(n: number): string { return fmtMoney(n); }
   value(e: Event): string { return (e.target as HTMLInputElement).value; }
   selectAccount(e: Event): string | null { return (e.target as HTMLSelectElement).value || null; }
   patch(p: Parameters<TaskStore['updateDialog']>[0]): void { this.store.updateDialog(p); }

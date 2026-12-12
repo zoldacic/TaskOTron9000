@@ -201,6 +201,7 @@ export const sv: Record<TranslationKey, string> = {
   'note.calculate': 'Beräkna',
   'note.calculateHint': 'Räkna ut varje rad med == (tilldela med namn = värde)',
   'dialog.task.applyAll': 'Tillämpa denna kategori på alla {count} uppgifter i denna vy som innehåller "{match}"',
+  'dialog.task.onlyAmount': 'Bara uppgifter där beloppet är exakt {amount}',
   'dialog.task.applyAllHint': 'Markera en del av namnet för att träffa fler uppgifter:',
   'dialog.task.deleteTask': 'Ta bort uppgift',
   'dialog.task.cancel': 'Avbryt',

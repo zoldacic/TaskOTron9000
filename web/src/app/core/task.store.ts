@@ -37,6 +37,8 @@ export interface TaskDraft {
   applyAll: boolean;
   /** Substring "Apply to all" matches on (case-insensitive). Defaults to the full title. */
   match: string;
+  /** "Apply to all" reaches only tasks whose amount is exactly this task's amount. */
+  onlyAmount: boolean;
 }
 export interface CatDraft {
   kind: 'main' | 'sub';
@@ -771,7 +773,7 @@ export class TaskStore {
     this.expandedMains.set(this.mainsWithSelection(catIds));
     this.taskDialog.set({
       id: null, title: '', due, mainId: this.inheritedMainId(), catIds, amountStr: '', dateKind: 'due',
-      bankAccountId: null, note: '', recurrence: 'none', applyAll: false, match: '',
+      bankAccountId: null, note: '', recurrence: 'none', applyAll: false, match: '', onlyAmount: false,
     });
   }
   openEdit(id: number): void {
@@ -783,7 +785,7 @@ export class TaskStore {
       id, title: t.title, due: t.due, mainId: t.mainId || this.firstMainId(), catIds: [...t.catIds],
       amountStr: t.amount == null ? '' : String(t.amount), dateKind: t.dateKind ?? 'due',
       bankAccountId: t.bankAccountId, note: t.note ?? '', recurrence: t.recurrence ?? 'none',
-      applyAll: false, match: t.title.trim(),
+      applyAll: false, match: t.title.trim(), onlyAmount: false,
     });
   }
   /** "Monthly" etc. for a repetition, in the app's language. */
@@ -821,14 +823,23 @@ export class TaskStore {
   /**
    * Tasks the "apply to all" would recategorize: those in the current query/filter view
    * (`visibleTodos`) whose title contains the draft's match substring. Scoping to the visible
-   * set means editing never reaches tasks the user has filtered out.
+   * set means editing never reaches tasks the user has filtered out. With "only this amount"
+   * ticked, a task must also have exactly the amount in the dialog.
    */
   private draftMatchTargets(): Todo[] {
     const d = this.taskDialog();
     if (!d) return [];
     const m = d.match.trim().toLowerCase();
     if (!m) return [];
-    return this.visibleTodos().filter((t) => t.title.trim().toLowerCase().includes(m));
+    const amount = d.onlyAmount ? this.draftAmount() : null;
+    return this.visibleTodos().filter((t) => t.title.trim().toLowerCase().includes(m)
+      && (amount == null || sameAmount(t.amount, amount)));
+  }
+  /** The amount typed in the task dialog, or null when it is empty or not a number. */
+  draftAmount(): number | null {
+    const s = this.taskDialog()?.amountStr.trim() ?? '';
+    const n = s === '' ? NaN : parseFloat(s);
+    return Number.isNaN(n) ? null : n;
   }
   /** How many tasks in the current query the "apply to all" would recategorize. */
   draftMatchCount(): number {
