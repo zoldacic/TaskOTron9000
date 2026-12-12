@@ -80,11 +80,12 @@ public static class ImportEndpoints
         });
     }
 
-    private static async Task<Dictionary<string, TitleDefaultEntry>> LoadTitleDefaults(AppDbContext db)
+    private static async Task<List<KeyValuePair<string, TitleDefaultEntry>>> LoadTitleDefaults(AppDbContext db)
     {
         var defs = await db.TitleDefaults.Include(td => td.Categories).AsNoTracking().ToListAsync();
-        return defs.ToDictionary(
-            td => td.NormalizedTitle,
-            td => new TitleDefaultEntry(td.MainId, td.Categories.Select(c => c.Id).ToList()));
+        return defs.Select(td => KeyValuePair.Create(
+                td.NormalizedTitle,
+                new TitleDefaultEntry(td.MainId, td.Categories.Select(c => c.Id).ToList(), TitleDefault.AmountOf(td.AmountKey))))
+            .ToList();
     }
 }

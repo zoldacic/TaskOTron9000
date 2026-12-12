@@ -66,6 +66,8 @@ export interface TitleDefault {
   normalizedTitle: string;
   catIds: string[];
   mainId: string | null; // remembered required main category (null if not remembered)
+  /** Only rows with exactly this amount; null/absent: any amount. */
+  amount?: number | null;
 }
 
 // ---- budgets ----

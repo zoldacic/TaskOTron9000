@@ -14,7 +14,8 @@ public record ParsedImportRow(
     string? MainId);
 
 /// <summary>A remembered categorization for a merchant: one main + its subcategories.</summary>
-public record TitleDefaultEntry(string? MainId, List<string> CatIds);
+/// <summary>A saved category. Amount null: any amount; otherwise only rows with exactly that amount.</summary>
+public record TitleDefaultEntry(string? MainId, List<string> CatIds, decimal? Amount = null);
 
 /// <summary>
 /// Faithful C# port of the prototype's detectDate / detectAmount / parseImport
@@ -79,8 +80,9 @@ public static partial class ImportParser
     /// </summary>
     public static List<ParsedImportRow> Parse(
         string? text,
-        IReadOnlyDictionary<string, TitleDefaultEntry> titleDefaults)
+        IEnumerable<KeyValuePair<string, TitleDefaultEntry>> titleDefaults)
     {
+        var defaults = titleDefaults.ToList();
         var lines = (text ?? "")
             .Split('\n')
             .Select(l => l.Trim('\r', ' ', '\t'))
@@ -109,13 +111,17 @@ public static partial class ImportParser
 
             var title = rest.Count > 0 ? string.Join(" ", rest) : "Untitled row";
             var norm = title.Trim().ToLowerInvariant();
-            // A default matches when its remembered substring occurs in the title. If several
-            // match, the longest (most specific) key wins — e.g. "maxi ica" beats "ica".
-            var def = titleDefaults
+            // A default matches when its remembered substring occurs in the title (and, for one
+            // limited to an amount, the amount is exactly that). If several match, the longest
+            // (most specific) key wins — "maxi ica" beats "ica" — and for the same key the one
+            // limited to this amount beats the one for any amount.
+            var applicable = defaults.Where(kv => kv.Value.Amount is null || kv.Value.Amount == amount).ToList();
+            var def = applicable
                 .Where(kv => kv.Key.Length > 0 && norm.Contains(kv.Key, StringComparison.Ordinal))
                 .OrderByDescending(kv => kv.Key.Length)
+                .ThenByDescending(kv => kv.Value.Amount is not null)
                 .Select(kv => kv.Value)
-                .FirstOrDefault() ?? ShortenedTitleDefault(norm, titleDefaults);
+                .FirstOrDefault() ?? ShortenedTitleDefault(norm, applicable);
             var catIds = def is not null ? new List<string>(def.CatIds) : new List<string>();
             var mainId = def?.MainId;
 
@@ -133,7 +139,7 @@ public static partial class ImportParser
     /// disagree ("SKELLEFTEÅ K" could be the council or the power company), none is used.
     /// </summary>
     internal static TitleDefaultEntry? ShortenedTitleDefault(
-        string norm, IReadOnlyDictionary<string, TitleDefaultEntry> titleDefaults)
+        string norm, IEnumerable<KeyValuePair<string, TitleDefaultEntry>> titleDefaults)
     {
         var shortened = Spaces().Replace(norm, " ").Trim();
         if (shortened.Length < PdfTitleChars - 2 || shortened.Length > PdfTitleChars) return null;
@@ -143,6 +149,8 @@ public static partial class ImportParser
             .Select(kv => kv.Value)
             .ToList();
         if (hits.Count == 0) return null;
+        // Rules limited to this amount (already filtered by the caller) outrank the rest.
+        if (hits.Any(h => h.Amount is not null)) hits = hits.Where(h => h.Amount is not null).ToList();
         var first = hits[0];
         var agree = hits.All(h => h.MainId == first.MainId
             && h.CatIds.OrderBy(c => c, StringComparer.Ordinal).SequenceEqual(first.CatIds.OrderBy(c => c, StringComparer.Ordinal)));

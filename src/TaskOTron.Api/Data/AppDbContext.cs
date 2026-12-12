@@ -94,7 +94,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         b.Entity<TitleDefault>(e =>
         {
-            e.HasKey(td => td.NormalizedTitle);
+            e.HasKey(td => new { td.NormalizedTitle, td.AmountKey });
+            e.Property(td => td.AmountKey).HasDefaultValue(TitleDefault.AnyAmount);
             // Remembered main category. SetNull so deleting a main just clears the
             // remembered default rather than blocking the delete.
             e.HasOne(td => td.Main)

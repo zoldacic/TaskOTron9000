@@ -164,10 +164,15 @@ namespace TaskOTron.Api.Migrations
                     b.Property<string>("NormalizedTitle")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("AmountKey")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
+
                     b.Property<string>("MainId")
                         .HasColumnType("TEXT");
 
-                    b.HasKey("NormalizedTitle");
+                    b.HasKey("NormalizedTitle", "AmountKey");
 
                     b.HasIndex("MainId");
 
@@ -233,9 +238,12 @@ namespace TaskOTron.Api.Migrations
                     b.Property<string>("TitleDefaultsNormalizedTitle")
                         .HasColumnType("TEXT");
 
-                    b.HasKey("CategoriesId", "TitleDefaultsNormalizedTitle");
+                    b.Property<string>("TitleDefaultsAmountKey")
+                        .HasColumnType("TEXT");
 
-                    b.HasIndex("TitleDefaultsNormalizedTitle");
+                    b.HasKey("CategoriesId", "TitleDefaultsNormalizedTitle", "TitleDefaultsAmountKey");
+
+                    b.HasIndex("TitleDefaultsNormalizedTitle", "TitleDefaultsAmountKey");
 
                     b.ToTable("TitleDefaultSub");
                 });
@@ -337,7 +345,7 @@ namespace TaskOTron.Api.Migrations
 
                     b.HasOne("TaskOTron.Api.Models.TitleDefault", null)
                         .WithMany()
-                        .HasForeignKey("TitleDefaultsNormalizedTitle")
+                        .HasForeignKey("TitleDefaultsNormalizedTitle", "TitleDefaultsAmountKey")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -115,8 +115,9 @@ public record BudgetCompareDto(
     List<BudgetCompareRowDto> Rows);
 
 // ---- Title defaults ----
-public record TitleDefaultDto(string NormalizedTitle, List<string> CatIds, string? MainId);
-public record TitleDefaultWriteDto(string Match, List<string> CatIds, string? MainId = null);
+/// <summary>Amount null: the rule applies whatever the amount; otherwise only to that exact amount.</summary>
+public record TitleDefaultDto(string NormalizedTitle, List<string> CatIds, string? MainId, decimal? Amount = null);
+public record TitleDefaultWriteDto(string Match, List<string> CatIds, string? MainId = null, decimal? Amount = null);
 
 // ---- Import ----
 public record ImportParseRequest(string Text);

@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
 import { decodeBankFile, detectBankFileType, parseBankFile } from '../../core/bank-import';
 import { isPdf, isSebPdfText, parseSebPdfLines, pdfTextLines } from '../../core/bank-pdf';
+import { bestRule } from '../../core/title-rules';
 
 // Preview filter on whether a row already carries subcategories.
 type SubFilter = 'any' | 'has' | 'none';
@@ -563,8 +564,7 @@ export class ImportViewComponent {
     return r.amount == null ? 'var(--muted-strong)' : r.amount >= 0 ? 'var(--color-income)' : 'var(--color-danger)';
   }
   isDefault(r: ImportRow): boolean {
-    const norm = r.title.trim().toLowerCase();
-    return this.store.titleDefaults().some((d) => d.normalizedTitle && norm.includes(d.normalizedTitle));
+    return bestRule(this.store.titleDefaults(), r.title, r.amount) !== null;
   }
   rowCount = computed(() => (this.store.importRows() ?? []).length);
   okCount = computed(() => (this.store.importRows() ?? []).filter((r) => r.ok).length);

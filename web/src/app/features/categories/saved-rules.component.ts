@@ -2,16 +2,20 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { TitleDefault } from '../../models';
+import { parseRuleAmount, ruleApplies, ruleKey } from '../../core/title-rules';
+import { fmtMoney } from '../../core/money-util';
 
 /** The rule being created (original null) or changed. */
 interface RuleDraft {
-  original: string | null;
+  original: { match: string; amount: number | null } | null;
   match: string;
+  /** As typed; empty = any amount. */
+  amount: string;
   mainId: string;
   catIds: string[];
 }
 
-/** A rule with the saved tasks whose titles contain its text. */
+/** A rule with the saved tasks it matches (title contains its text; amount equal, if limited). */
 interface RuleRow {
   rule: TitleDefault;
   matches: number;
@@ -49,6 +53,12 @@ interface RuleRow {
             <span class="help">{{ store.t('rules.matchHelp', { count: draftMatches() }) }}</span>
           </label>
           <label class="field">
+            <span class="label">{{ store.t('rules.amountLabel') }}</span>
+            <input class="input amount" inputmode="decimal" [value]="d.amount" (input)="patch({ amount: value($event) })"
+                   [placeholder]="store.t('rules.amountPlaceholder')" />
+            <span class="help">{{ store.t('rules.amountHelp') }}</span>
+          </label>
+          <label class="field">
             <span class="label">{{ store.t('rules.mainLabel') }}</span>
             <select class="input" [value]="d.mainId" (change)="patch({ mainId: value($event) })">
               @for (m of store.mains(); track m.id) {
@@ -82,10 +92,11 @@ interface RuleRow {
       @if (rows().length === 0) {
         <p class="empty">{{ query().trim() ? store.t('rules.noMatch', { query: query().trim() }) : store.t('rules.none') }}</p>
       }
-      @for (r of rows(); track r.rule.normalizedTitle) {
+      @for (r of rows(); track key(r.rule)) {
         <div class="row rule-1">
           <div class="what">
             <span class="match">“{{ r.rule.normalizedTitle }}”</span>
+            @if (r.rule.amount != null) { <span class="amt">{{ store.t('rules.amountTag', { amount: money(r.rule.amount) }) }}</span> }
             <span class="arrow">→</span>
             @if (store.mainName(r.rule.mainId); as mn) { <span class="tag tag-main">{{ mn }}</span> }
             @for (id of r.rule.catIds; track id) {
@@ -98,7 +109,7 @@ interface RuleRow {
           <button class="btn-icon" (click)="edit(r.rule)" [attr.aria-label]="store.t('rules.edit')" [title]="store.t('rules.edit')">
             <app-icon name="pencil" />
           </button>
-          <button class="btn-icon danger" (click)="store.askDeleteTitleDefault(r.rule.normalizedTitle)"
+          <button class="btn-icon danger" (click)="store.askDeleteTitleDefault(r.rule.normalizedTitle, r.rule.amount ?? null)"
                   [attr.aria-label]="store.t('rules.delete')" [title]="store.t('rules.delete')">
             <app-icon name="trash" />
           </button>
@@ -127,6 +138,8 @@ interface RuleRow {
     .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; flex-wrap: wrap; }
     .what { flex: 1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 220px; }
     .match { font-family: var(--font-mono); font-size: 13px; }
+    .amt { font-family: var(--font-mono); font-size: 12px; color: var(--color-accent); }
+    .amount { max-width: 220px; font-family: var(--font-mono); }
     .arrow { color: var(--muted); }
     .uses { font-family: var(--font-mono); font-size: 11px; color: var(--muted); cursor: help; }
     .uses.zero { color: var(--color-amber); }
@@ -144,31 +157,37 @@ export class SavedRulesComponent {
   /** Rules sorted by their text, narrowed by the search (text or category names). */
   readonly rows = computed<RuleRow[]>(() => {
     const q = this.query().trim().toLowerCase();
-    const titles = this.store.todos().map((t) => t.title);
+    const todos = this.store.todos();
     return this.store.titleDefaults()
       .filter((r) => !q || r.normalizedTitle.includes(q) || this.categoryText(r).includes(q))
-      .sort((a, b) => a.normalizedTitle.localeCompare(b.normalizedTitle))
+      .sort((a, b) => a.normalizedTitle.localeCompare(b.normalizedTitle) || (a.amount ?? 0) - (b.amount ?? 0))
       .map((rule) => {
-        const hits = titles.filter((t) => t.toLowerCase().includes(rule.normalizedTitle));
+        const hits = todos.filter((t) => ruleApplies(rule, t.title, t.amount)).map((t) => t.title);
         return { rule, matches: hits.length, examples: [...new Set(hits)].slice(0, 5).join('\n') };
       });
   });
 
   /** How many saved tasks the text being edited would match. */
   readonly draftMatches = computed(() => {
-    const m = this.draft()?.match.trim().toLowerCase();
-    return m ? this.store.todos().filter((t) => t.title.toLowerCase().includes(m)).length : 0;
+    const d = this.draft();
+    const m = d?.match.trim().toLowerCase();
+    if (!d || !m) return 0;
+    const amount = parseRuleAmount(d.amount);
+    if (Number.isNaN(amount)) return 0;
+    const rule: TitleDefault = { normalizedTitle: m, amount, catIds: [], mainId: null };
+    return this.store.todos().filter((t) => ruleApplies(rule, t.title, t.amount)).length;
   });
 
   startNew(): void {
     this.error.set(null);
-    this.draft.set({ original: null, match: this.query().trim(), mainId: this.store.firstMainId(), catIds: [] });
+    this.draft.set({ original: null, match: this.query().trim(), amount: '', mainId: this.store.firstMainId(), catIds: [] });
   }
 
   edit(rule: TitleDefault): void {
     this.error.set(null);
     this.draft.set({
-      original: rule.normalizedTitle, match: rule.normalizedTitle,
+      original: { match: rule.normalizedTitle, amount: rule.amount ?? null }, match: rule.normalizedTitle,
+      amount: rule.amount == null ? '' : rule.amount.toFixed(2),
       mainId: rule.mainId ?? this.store.firstMainId(), catIds: [...rule.catIds],
     });
   }
@@ -196,9 +215,14 @@ export class SavedRulesComponent {
   async save(): Promise<void> {
     const d = this.draft();
     if (!d || this.saving()) return;
+    const amount = parseRuleAmount(d.amount);
+    if (Number.isNaN(amount)) {
+      this.error.set(this.store.t('rules.errorAmount'));
+      return;
+    }
     this.saving.set(true);
     try {
-      const err = await this.store.saveTitleDefault(d.original, d.match, d.mainId, d.catIds);
+      const err = await this.store.saveTitleDefault(d.original, d.match, amount, d.mainId, d.catIds);
       this.error.set(err);
       if (!err) this.draft.set(null);
     } catch {
@@ -209,6 +233,8 @@ export class SavedRulesComponent {
   }
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }
+  key(r: TitleDefault): string { return ruleKey(r); }
+  money(n: number): string { return fmtMoney(n); }
 
   private categoryText(r: TitleDefault): string {
     return [this.store.mainName(r.mainId), ...r.catIds.map((id) => this.store.subName(id))].join(' ').toLowerCase();

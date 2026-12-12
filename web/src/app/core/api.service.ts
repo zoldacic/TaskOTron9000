@@ -124,12 +124,15 @@ export class ApiService {
   getTitleDefaults(): Observable<TitleDefault[]> {
     return this.http.get<TitleDefault[]>(`${this.base}/api/title-defaults`);
   }
-  putTitleDefault(match: string, catIds: string[], mainId: string | null): Observable<TitleDefault> {
+  /** amount null: the rule for any amount; otherwise the rule limited to exactly that amount. */
+  putTitleDefault(match: string, catIds: string[], mainId: string | null, amount: number | null = null): Observable<TitleDefault> {
     // Match travels in the body (not the URL path) so titles with '/' aren't mangled.
-    return this.http.put<TitleDefault>(`${this.base}/api/title-defaults`, { match, catIds, mainId });
+    return this.http.put<TitleDefault>(`${this.base}/api/title-defaults`, { match, catIds, mainId, amount });
   }
-  deleteTitleDefault(match: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/api/title-defaults`, { params: { match } });
+  deleteTitleDefault(match: string, amount: number | null = null): Observable<void> {
+    const params: Record<string, string> = { match };
+    if (amount != null) params['amount'] = amount.toFixed(2);
+    return this.http.delete<void>(`${this.base}/api/title-defaults`, { params });
   }
 
   // ---- import ----

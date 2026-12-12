@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TaskStore } from '../core/task.store';
+import { sameAmount } from '../core/title-rules';
+import { fmtMoney } from '../core/money-util';
 import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
 import { ImportVoiceController } from '../features/import/import-voice.controller';
 
@@ -70,6 +72,12 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
             <input type="checkbox" [checked]="c.remember" (change)="flag('remember', $event)">
             <span>{{ store.t('dialog.importCat.remember', { match: c.match }) }}</span>
           </label>
+          @if ((c.applyAll || c.remember) && c.amount != null) {
+            <label class="check sub-check">
+              <input type="checkbox" [checked]="c.onlyAmount" (change)="flag('onlyAmount', $event)">
+              <span>{{ store.t('dialog.importCat.onlyAmount', { amount: money(c.amount) }) }}</span>
+            </label>
+          }
           @if (c.applyAll || c.remember) {
             <div class="match-picker">
               <span class="match-hint">{{ store.t('dialog.importCat.applyAllHint') }}</span>
@@ -96,6 +104,7 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
     .note { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
     .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; cursor: pointer; }
     .check input { accent-color: var(--color-accent); width: 16px; height: 16px; }
+    .sub-check { margin: 8px 0 0 24px; }
     .match-picker { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 24px; }
     .match-hint { font-size: 12px; color: var(--muted-strong); }
     .match-title {
@@ -131,7 +140,9 @@ export class ImportCatDialogComponent {
     if (!c) return 0;
     const m = c.match.trim().toLowerCase();
     if (!m) return 0;
-    return (this.store.importRows() ?? []).filter((r) => r.title.trim().toLowerCase().includes(m)).length;
+    const amount = c.onlyAmount ? c.amount : null;
+    return (this.store.importRows() ?? []).filter((r) => r.title.trim().toLowerCase().includes(m)
+      && (amount == null || sameAmount(r.amount, amount))).length;
   }
 
   /** Use the user's text selection within the title as the match; a bare click (no selection) leaves it unchanged. */
@@ -142,7 +153,9 @@ export class ImportCatDialogComponent {
 
   value(e: Event): string { return (e.target as HTMLTextAreaElement).value; }
 
-  flag(k: 'applyAll' | 'remember', e: Event): void {
+  money(n: number): string { return fmtMoney(n); }
+
+  flag(k: 'applyAll' | 'remember' | 'onlyAmount', e: Event): void {
     this.store.setImportCatFlag(k, (e.target as HTMLInputElement).checked);
   }
   close(): void { this.store.importCat.set(null); }

@@ -10,6 +10,8 @@ import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday,
 import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
 import { duplicateRowKeys, repeatedRowKeys } from './import-dup';
 import { buildImportSuggester } from './import-suggest';
+import { fmtMoney } from './money-util';
+import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
 import { itemAmount, parseNum, plannedIn, plannedOut, plannedTotal } from './budget-util';
 import { toISO, addDays, startOfToday, diffDays } from './date-util';
@@ -61,6 +63,10 @@ export interface ImportCatDraft {
   note: string;
   applyAll: boolean;
   remember: boolean;
+  /** The row's amount (null for rows without one). */
+  amount: number | null;
+  /** "Apply to all" and "Remember" only for rows with exactly this amount. */
+  onlyAmount: boolean;
 }
 export interface ImportSplitDraft {
   key: number; // the original row being split
@@ -1295,25 +1301,23 @@ export class TaskStore {
   openImportCat(key: number): void {
     const r = (this.importRows() ?? []).find((x) => x.key === key);
     if (!r) return;
-    // Pre-select a remembered default whose merchant substring occurs in this title
-    // (longest wins), so re-opening a remembered row keeps its match, not the whole title.
-    const remembered = this.rememberedMatch(r.title);
+    // Pre-select the remembered default that fills this row (longest text wins; one limited to
+    // this amount beats the same text for any amount), so re-opening a remembered row keeps
+    // its match and amount limit, not the whole title.
+    const rule = bestRule(this.titleDefaults(), r.title, r.amount);
+    const remembered = rule ? this.rememberedMatch(r.title, rule.normalizedTitle) : null;
     this.importCat.set({
       key, title: r.title, match: remembered ?? r.title,
       mainId: r.mainId || this.importMainId() || this.firstMainId(),
       catIds: [...(r.catIds ?? [])], note: r.note ?? '', applyAll: false,
       remember: remembered !== null,
+      amount: r.amount, onlyAmount: rule?.amount != null,
     });
   }
-  /** The original-case slice of `title` for the longest remembered default matching it, or null. */
-  private rememberedMatch(title: string): string | null {
-    const norm = title.trim().toLowerCase();
-    const best = this.titleDefaults()
-      .filter((d) => d.normalizedTitle && norm.includes(d.normalizedTitle))
-      .sort((a, b) => b.normalizedTitle.length - a.normalizedTitle.length)[0];
-    if (!best) return null;
-    const i = title.toLowerCase().indexOf(best.normalizedTitle);
-    return i >= 0 ? title.substring(i, i + best.normalizedTitle.length) : best.normalizedTitle;
+  /** The original-case slice of `title` that a remembered default's text matches. */
+  private rememberedMatch(title: string, ruleText: string): string {
+    const i = title.toLowerCase().indexOf(ruleText);
+    return i >= 0 ? title.substring(i, i + ruleText.length) : ruleText;
   }
   /** Narrow the "apply to all" match to a selected part of the title (empty resets to the full title). */
   setImportCatMatch(text: string): void {
@@ -1351,7 +1355,7 @@ export class TaskStore {
       }
     }
   }
-  setImportCatFlag(k: 'applyAll' | 'remember', v: boolean): void {
+  setImportCatFlag(k: 'applyAll' | 'remember' | 'onlyAmount', v: boolean): void {
     const c = this.importCat();
     if (c) this.importCat.set({ ...c, [k]: v });
   }
@@ -1376,16 +1380,19 @@ export class TaskStore {
     const c = this.importCat();
     if (!c || !c.mainId) return;
     const match = c.match.trim().toLowerCase();
-    // Apply the main + subs + note to this row (and rows whose title contains the match, if requested).
+    const amount = c.onlyAmount && c.amount != null ? c.amount : null;
+    // Apply the main + subs + note to this row (and rows whose title contains the match, and
+    // with "only this amount" also have the same amount, if requested).
     this.importRows.set((this.importRows() ?? []).map((r) =>
-      r.key === c.key || (c.applyAll && match !== '' && r.title.trim().toLowerCase().includes(match))
+      r.key === c.key || (c.applyAll && match !== '' && r.title.trim().toLowerCase().includes(match)
+        && (amount == null || sameAmount(r.amount, amount)))
         ? { ...r, mainId: c.mainId, catIds: [...c.catIds], note: c.note, ...SET_BY_USER } : r));
     // Close now: the row change above is applied, so persistence below must not gate the dialog.
     this.importCat.set(null);
     // Persist / clear the remembered default under the chosen merchant substring (main + subs).
     if (match) {
-      if (c.remember) await firstValueFrom(this.api.putTitleDefault(match, c.catIds, c.mainId));
-      else await firstValueFrom(this.api.deleteTitleDefault(match));
+      if (c.remember) await firstValueFrom(this.api.putTitleDefault(match, c.catIds, c.mainId, amount));
+      else await firstValueFrom(this.api.deleteTitleDefault(match, amount));
     }
     await this.refreshTitleDefaults();
   }
@@ -1454,26 +1461,36 @@ export class TaskStore {
    * Renaming the match moves the rule: the new one is written first, then the old one goes.
    * Returns an error message to show, or null when saved.
    */
-  async saveTitleDefault(original: string | null, match: string, mainId: string, catIds: string[]): Promise<string | null> {
+  async saveTitleDefault(
+    original: { match: string; amount: number | null } | null,
+    match: string, amount: number | null, mainId: string, catIds: string[],
+  ): Promise<string | null> {
     const norm = match.trim().toLowerCase();
     if (!norm) return this.t('rules.errorEmpty');
-    const old = original?.trim().toLowerCase() ?? null;
-    if (norm !== old && this.titleDefaults().some((d) => d.normalizedTitle === norm)) {
-      return this.t('rules.errorExists', { match: norm });
+    const next = ruleKey({ normalizedTitle: norm, amount });
+    const old = original ? ruleKey({ normalizedTitle: original.match.trim().toLowerCase(), amount: original.amount }) : null;
+    if (next !== old && this.titleDefaults().some((d) => ruleKey(d) === next)) {
+      return amount == null
+        ? this.t('rules.errorExists', { match: norm })
+        : this.t('rules.errorExistsAmount', { match: norm, amount: fmtMoney(amount) });
     }
-    await firstValueFrom(this.api.putTitleDefault(norm, catIds, mainId));
-    if (old && old !== norm) await firstValueFrom(this.api.deleteTitleDefault(old));
+    await firstValueFrom(this.api.putTitleDefault(norm, catIds, mainId, amount));
+    if (original && old !== next) {
+      await firstValueFrom(this.api.deleteTitleDefault(original.match.trim().toLowerCase(), original.amount));
+    }
     await this.refreshTitleDefaults();
     return null;
   }
   /** Ask, then delete a saved category rule. Tasks already imported keep their categories. */
-  askDeleteTitleDefault(match: string): void {
+  askDeleteTitleDefault(match: string, amount: number | null = null): void {
     this.ask({
       title: this.t('confirm.deleteRule.title'),
-      message: this.t('confirm.deleteRule.message', { match }),
+      message: amount == null
+        ? this.t('confirm.deleteRule.message', { match })
+        : this.t('confirm.deleteRule.messageAmount', { match, amount: fmtMoney(amount) }),
       confirmLabel: this.t('confirm.deleteRule.confirm'),
       run: async () => {
-        await firstValueFrom(this.api.deleteTitleDefault(match));
+        await firstValueFrom(this.api.deleteTitleDefault(match, amount));
         await this.refreshTitleDefaults();
       },
     });
