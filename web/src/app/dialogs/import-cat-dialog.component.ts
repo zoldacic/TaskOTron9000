@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TaskStore } from '../core/task.store';
 import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
+import { ImportVoiceController } from '../features/import/import-voice.controller';
 
 @Component({
   selector: 'app-import-cat-dialog',
@@ -12,6 +13,22 @@ import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
         <div class="dialog" (click)="$event.stopPropagation()">
           <h2 class="dialog-title">{{ store.t('dialog.importCat.title') }}</h2>
           <p class="dialog-sub">{{ c.title }}</p>
+
+          <!-- voice: what was heard, while the import view's voice control is on -->
+          @if (voice.active()) {
+            <div class="voice-line" aria-live="polite">
+              <span class="voice-status" [class.live]="voice.listening()">
+                <span class="voice-dot"></span>
+                {{ voice.listening() ? store.t('import.voice.listening') : store.t('import.voice.waiting') }}
+              </span>
+              @if (voice.interim() || voice.lastHeard(); as heard) {
+                <span class="voice-heard">{{ store.t('import.voice.heard', { text: heard }) }}</span>
+              }
+              @if (voice.feedback(); as f) {
+                <span class="voice-result" [class.warn]="f.tone === 'warn'">{{ f.text }}</span>
+              }
+            </div>
+          }
 
           <!-- required single main category -->
           <div class="field">
@@ -87,10 +104,26 @@ import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
       user-select: text; cursor: text; white-space: pre-wrap; word-break: break-all;
     }
     .match-title::selection { background: var(--color-accent); color: #fff; }
+    .voice-line {
+      display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-3); padding: 8px 12px;
+      border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent); background: var(--accent-fill);
+      font-size: 13px; line-height: 1.5;
+    }
+    .voice-status {
+      display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+    }
+    .voice-dot { width: 8px; height: 8px; background: var(--muted-strong); }
+    .voice-status.live { color: var(--color-accent); }
+    .voice-status.live .voice-dot { background: var(--color-accent); animation: omBlink 1.1s ease-in-out infinite; }
+    .voice-heard { font-family: var(--font-mono); font-size: 12px; color: var(--muted); word-break: break-word; }
+    .voice-result { font-weight: 600; word-break: break-word; }
+    .voice-result.warn { color: var(--color-amber); }
   `],
 })
 export class ImportCatDialogComponent {
   store = inject(TaskStore);
+  readonly voice = inject(ImportVoiceController);
 
   /** How many import rows contain the current match substring (drives the "apply to all" count). */
   matchCount(): number {

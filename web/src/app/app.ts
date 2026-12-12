@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, effect, inject } from '@ang
 import { RouterOutlet } from '@angular/router';
 import { TaskStore } from './core/task.store';
 import { AuthService } from './core/auth.service';
+import { ConnectionService } from './core/connection.service';
 import { LoginViewComponent } from './features/auth/login-view.component';
 import { TitleBarComponent } from './shell/title-bar.component';
 import { SidebarComponent } from './shell/sidebar.component';
@@ -31,8 +32,9 @@ import { BudgetItemDialogComponent } from './dialogs/budget-item-dialog.componen
   styleUrl: './app.css',
 })
 export class App implements OnInit {
-  private store = inject(TaskStore);
+  store = inject(TaskStore);
   auth = inject(AuthService);
+  conn = inject(ConnectionService);
 
   constructor() {
     // Loads the real data only once access is established — a remote caller with no login
@@ -44,6 +46,11 @@ export class App implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.auth.refreshStatus();
+    void this.auth.refreshStatus().catch(() => undefined);
+    // Back in touch with the PC after being offline: replace the cached copy with live data.
+    this.conn.start(async () => {
+      await this.auth.refreshStatus().catch(() => undefined);
+      if (this.auth.hasAccess()) await this.store.loadAll();
+    });
   }
 }

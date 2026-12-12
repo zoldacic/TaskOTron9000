@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE } from './api-base';
 import {
-  AskEvent, AskMessage, AskStatus, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
+  AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
   BudgetSummary, BudgetWrite, Categories, ImportCommitRow, ImportRow, Main,
   Report, SavedQuery, Sub, TaskQuery, TitleDefault, Todo, TodoWrite,
 } from '../models';
@@ -146,6 +146,28 @@ export class ApiService {
     let params = new HttpParams().set('from', from).set('to', to).set('groupBy', groupBy);
     if (categories !== null) params = params.set('categories', categories.join(','));
     return this.http.get<Report>(`${this.base}/api/report`, { params });
+  }
+
+  /** The report as an .xlsx workbook (fixed sheets and charts); see ReportExport on the server. */
+  exportReport(body: {
+    from: string; to: string; groupBy: 'main' | 'sub'; categories: string[] | null; labels: Record<string, string>;
+  }): Observable<Blob> {
+    return this.http.post(`${this.base}/api/export/report`, body, { responseType: 'blob' });
+  }
+
+  // ---- backups ----
+  getBackups(): Observable<Backup[]> {
+    return this.http.get<Backup[]>(`${this.base}/api/backups`);
+  }
+  createBackup(): Observable<Backup> {
+    return this.http.post<Backup>(`${this.base}/api/backups`, null);
+  }
+  downloadBackup(name: string): Observable<Blob> {
+    return this.http.get(`${this.base}/api/backups/${encodeURIComponent(name)}`, { responseType: 'blob' });
+  }
+  restoreBackup(name: string): Observable<{ restoredFrom: string; safetyBackup: string }> {
+    return this.http.post<{ restoredFrom: string; safetyBackup: string }>(
+      `${this.base}/api/backups/${encodeURIComponent(name)}/restore`, null);
   }
 
   // ---- ask claude ----

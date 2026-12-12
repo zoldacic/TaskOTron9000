@@ -26,3 +26,19 @@ export function duplicateRowKeys(rows: readonly ImportRow[], todos: readonly Tod
   }
   return keys;
 }
+
+/**
+ * Keys of the preview rows that repeat an earlier row of the same preview — same title, amount
+ * and date. Happens when two overlapping statement files are loaded into one import; the first
+ * occurrence is left unflagged, so importing it still brings the transaction in once.
+ */
+export function repeatedRowKeys(rows: readonly ImportRow[]): Set<number> {
+  const seen = new Set<string>();
+  const keys = new Set<number>();
+  for (const r of rows) {
+    const sig = dupSignature(r.title, r.amount, r.date);
+    if (seen.has(sig)) keys.add(r.key);
+    else seen.add(sig);
+  }
+  return keys;
+}

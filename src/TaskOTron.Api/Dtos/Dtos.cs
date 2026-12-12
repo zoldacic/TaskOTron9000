@@ -14,7 +14,8 @@ public record TodoDto(
     List<string> CatIds,
     string? BankAccountId,
     string? Note,
-    string? DoneAt);      // ISO yyyy-MM-dd; server-stamped when completed, null while open
+    string? DoneAt,       // ISO yyyy-MM-dd; server-stamped when completed, null while open
+    Recurrence Recurrence = Recurrence.None);
 
 public record TodoWriteDto(
     string Title,
@@ -24,7 +25,8 @@ public record TodoWriteDto(
     string? MainId = null, // required; validated in the endpoint
     List<string>? CatIds = null,
     string? BankAccountId = null,
-    string? Note = null);
+    string? Note = null,
+    Recurrence Recurrence = Recurrence.None);
 
 public record BulkDeleteDto(List<int> Ids);
 

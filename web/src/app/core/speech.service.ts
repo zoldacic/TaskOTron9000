@@ -55,8 +55,12 @@ function recognitionCtor(): RecognitionCtor | null {
 }
 
 export interface SpeechHandlers {
-  /** Every interim and final chunk; `text` is the whole utterance so far. */
-  onTranscript: (text: string, final: boolean) => void;
+  /**
+   * Every interim and final chunk; `text` is the whole utterance so far. `alternatives` are
+   * the recogniser's other guesses for the whole utterance, best first after `text` — only
+   * filled when more than one was asked for (see `start`).
+   */
+  onTranscript: (text: string, final: boolean, alternatives: string[]) => void;
   /** A SpeechRecognition error code, e.g. 'not-allowed'. Never fired for a deliberate abort. */
   onError: (code: string) => void;
   /** Recognition finished, for any reason. Always the last callback. */
@@ -72,8 +76,11 @@ export class SpeechService {
     return recognitionCtor() !== null;
   }
 
-  /** Starts one utterance. Returns false when unsupported or already listening. */
-  start(lang: Lang, h: SpeechHandlers): boolean {
+  /**
+   * Starts one utterance. Returns false when unsupported or already listening. Ask for more
+   * than one alternative when a short command may be misheard (a lone "El" comes back as "L").
+   */
+  start(lang: Lang, h: SpeechHandlers, maxAlternatives = 1): boolean {
     const Ctor = recognitionCtor();
     if (!Ctor || this.rec) return false;
 
@@ -82,18 +89,21 @@ export class SpeechService {
     // One utterance: a natural pause ends it, which is exactly our "done speaking".
     rec.continuous = false;
     rec.interimResults = true; // drives the live transcript in the dialog
-    rec.maxAlternatives = 1;
+    rec.maxAlternatives = maxAlternatives;
 
     rec.onresult = (e) => {
       // An utterance may arrive split across several results — stitch them back together.
-      let text = '';
+      let head = '';
       let final = false;
-      for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i];
-        text += r[0].transcript;
-        final = r.isFinal;
-      }
-      h.onTranscript(text.trim(), final);
+      for (let i = 0; i < e.results.length - 1; i++) head += e.results[i][0].transcript;
+      const last = e.results[e.results.length - 1];
+      final = last?.isFinal ?? false;
+      // Alternatives differ only in the last chunk; the earlier chunks are settled.
+      const guesses: string[] = [];
+      for (let k = 0; last && k < last.length; k++) guesses.push((head + last[k].transcript).trim());
+      const text = guesses[0] ?? head.trim();
+      // The best guess can be empty while a lower one isn't (seen on Android with short words).
+      h.onTranscript(text, final, guesses.slice(1).filter((g) => g && g !== text && g !== head.trim()));
     };
     rec.onerror = (e) => h.onError(e.error);
     rec.onend = () => {

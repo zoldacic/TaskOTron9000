@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
+import { TranslationKey } from '../../core/i18n/en';
+import { ImportVoiceController } from './import-voice.controller';
 import { BankAccount, ImportRow } from '../../models';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
@@ -85,6 +87,51 @@ type DupFilter = 'any' | 'only' | 'none';
           @if (store.importRows() === null) {
             <div class="empty-box">{{ store.t('import.nothingParsedBefore') }}<b>{{ store.t('import.parseRows') }}</b>{{ store.t('import.nothingParsedAfter') }}</div>
           } @else {
+            <!-- voice control: adjust the highlighted row by speaking. Sticks to the top while
+                 on, so what was heard stays in view as the highlight moves down the list. -->
+            <div class="voice-dock" [class.stuck]="voice.active()">
+            <div class="voice-bar">
+              <button type="button" class="btn" [class.btn-primary]="voice.active()" [class.btn-secondary]="!voice.active()"
+                      [title]="store.t('import.voice.startHint')" (click)="voice.toggle()">
+                <app-icon name="mic" [size]="14" />
+                {{ voice.active() ? store.t('import.voice.stop') : store.t('import.voice.start') }}
+              </button>
+              @if (voice.active()) {
+                <div class="seg voice-lang" [attr.aria-label]="store.t('dialog.voice.spokenLanguage')">
+                  <button type="button" class="seg-opt" [class.active]="store.voiceLang() === 'sv'"
+                          (click)="voice.setLang('sv')">SV</button>
+                  <button type="button" class="seg-opt" [class.active]="store.voiceLang() === 'en'"
+                          (click)="voice.setLang('en')">EN</button>
+                </div>
+                <span class="voice-status" [class.live]="voice.listening()">
+                  <span class="voice-dot"></span>
+                  {{ voice.listening() ? store.t('import.voice.listening') : store.t('import.voice.waiting') }}
+                </span>
+              }
+              <button type="button" class="cat-edit voice-help-btn" (click)="showVoiceHelp.set(!showVoiceHelp())">
+                {{ showVoiceHelp() ? store.t('import.voice.hideCommands') : store.t('import.voice.showCommands') }}
+              </button>
+            </div>
+            @if (voice.error(); as err) {
+              <div class="voice-strip warn">{{ err }}</div>
+            } @else if (voice.active()) {
+              <div class="voice-strip" aria-live="polite">
+                @if (voice.interim() || voice.lastHeard(); as heard) {
+                  <div class="voice-heard">{{ store.t('import.voice.heard', { text: heard }) }}</div>
+                }
+                @if (voice.feedback(); as f) {
+                  <div class="voice-result" [class.warn]="f.tone === 'warn'">{{ f.text }}</div>
+                } @else {
+                  <div class="voice-heard">{{ store.t('import.voice.prompt') }}</div>
+                }
+              </div>
+            }
+            </div>
+            @if (showVoiceHelp()) {
+              <ul class="voice-help">
+                @for (k of voiceHelpKeys; track k) { <li>{{ store.t(k) }}</li> }
+              </ul>
+            }
             <div class="filters">
               <input class="input filter" type="text" [placeholder]="store.t('import.filterTitle')"
                      [value]="titleFilter()" (input)="titleFilter.set(value($event))" />
@@ -123,13 +170,19 @@ type DupFilter = 'any' | 'only' | 'none';
                 </button>
                 <span></span>
               </div>
-              @for (r of filteredRows(); track r.key) {
-                <div class="trow rule-1" [class.dup]="isDuplicate(r)"
-                     [style.opacity]="r.ok ? (isSelected(r) ? 1 : 0.5) : 0.45">
+              @for (r of filteredRows(); track r.key; let i = $index) {
+                <div class="trow rule-1" [class.dup]="isDuplicate(r)" [class.cur]="voice.currentKey() === r.key"
+                     [attr.data-key]="r.key"
+                     [style.opacity]="voice.currentKey() === r.key ? 1 : r.ok ? (isSelected(r) ? 1 : 0.5) : 0.45">
                   <div class="cells">
                     <input type="checkbox" class="sel-box" [checked]="isSelected(r)" [disabled]="!r.ok"
                            [title]="store.t('import.selectRow')" (change)="store.toggleImportSelected(r.key)" />
-                    <span class="t-title" [title]="r.title">{{ r.title }}</span>
+                    <span class="t-title" [title]="r.title">
+                      @if (voice.active()) {
+                        <span class="row-num" [title]="store.t('import.voice.rowNumber', { n: i + 1 })">{{ i + 1 }}</span>
+                      }
+                      {{ r.title }}
+                    </span>
                     <span class="t-date">{{ r.date ?? '—' }}</span>
                     <span class="t-amount" [style.color]="amountColor(r)">{{ amountLabel(r) }}</span>
                     <button type="button" class="btn-icon danger row-del" [title]="store.t('import.removeRow')"
@@ -146,12 +199,21 @@ type DupFilter = 'any' | 'only' | 'none';
                       <span class="tag tag-warn" [title]="store.t('import.duplicateHint')">
                         <app-icon name="alert-triangle" [size]="11" /> {{ store.t('import.duplicate') }}
                       </span>
+                    } @else if (isRepeated(r)) {
+                      <span class="tag tag-neutral" [title]="store.t('import.repeatedHint')">
+                        {{ store.t('import.repeated') }}
+                      </span>
                     }
                     @if (store.mainName(r.mainId); as mn) { <span class="tag tag-main">{{ mn }}</span> }
                     @for (id of r.catIds; track id) {
                       @if (store.subName(id); as n) { <span class="tag tag-neutral">{{ n }}</span> }
                     }
                     @if (isDefault(r)) { <span class="saved"><app-icon name="star" [size]="12" /> {{ store.t('import.saved') }}</span> }
+                    @else if (r.origin === 'suggested' && r.suggestion; as sg) {
+                      <span class="suggested" [title]="store.t('import.suggestedHint', { count: sg.count, example: sg.example })">
+                        <app-icon name="sparkles" [size]="12" /> {{ store.t('import.suggested') }}
+                      </span>
+                    }
                   </div>
                   @if (r.note) { <div class="row-note">{{ r.note }}</div> }
                 </div>
@@ -244,12 +306,58 @@ type DupFilter = 'any' | 'only' | 'none';
       font-size: 11px; padding: 3px 8px; cursor: pointer;
     }
     .cat-edit:hover { color: var(--color-text); }
+    .suggested { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--color-amber); cursor: help; }
     .saved { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--color-accent); }
     /* The action group wraps to its own line rather than squeezing the count onto two. */
     .foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
     .foot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .foot-del:not(:disabled):hover { color: var(--color-danger); }
     .ready { font-family: var(--font-mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
+
+    /* ---- voice control ---- */
+    .voice-dock.stuck {
+      position: sticky; top: 0; z-index: 2; background: var(--color-bg);
+      padding-top: 8px; margin-top: -8px;
+      /* Covers the strip above it too, so rows scrolling underneath never peek out. */
+      box-shadow: 0 -16px 0 var(--color-bg);
+    }
+    /* Leave room for the sticky dock when the highlighted row is scrolled into view. */
+    .trow { scroll-margin-top: 140px; }
+    .voice-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+    .voice-bar .btn { display: inline-flex; align-items: center; gap: 6px; }
+    .voice-lang .seg-opt { font-size: 11px; padding: 7px 10px; }
+    .voice-status {
+      display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+    }
+    .voice-dot { width: 8px; height: 8px; background: var(--muted-strong); }
+    .voice-status.live { color: var(--color-accent); }
+    .voice-status.live .voice-dot { background: var(--color-accent); animation: omBlink 1.1s ease-in-out infinite; }
+    .voice-help-btn { margin-left: auto; }
+    .voice-strip {
+      border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent); background: var(--accent-fill);
+      padding: 8px 12px; margin-bottom: 12px; font-size: 13px; line-height: 1.5;
+    }
+    .voice-strip.warn {
+      color: var(--color-amber); border-color: color-mix(in srgb, var(--color-amber) 40%, transparent);
+      background: color-mix(in srgb, var(--color-amber) 12%, transparent);
+    }
+    .voice-heard { font-family: var(--font-mono); font-size: 12px; color: var(--muted); word-break: break-word; }
+    .voice-result { font-weight: 600; word-break: break-word; }
+    .voice-result.warn { color: var(--color-amber); }
+    .voice-help {
+      margin: 0 0 12px; padding: 10px 12px 10px 28px; border: 1px dashed var(--color-divider);
+      font-size: 12px; line-height: 1.7; color: var(--muted);
+    }
+    .trow.cur {
+      background: var(--accent-fill);
+      box-shadow: inset 3px 0 0 var(--color-accent), inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
+    }
+    .row-num {
+      display: inline-block; min-width: 22px; margin-right: 6px; padding: 0 4px; text-align: center;
+      font-family: var(--font-mono); font-size: 11px; color: var(--color-accent);
+      border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
+    }
 
     @media (max-width: 760px) {
       .head { padding: 16px 16px 12px; }
@@ -273,6 +381,35 @@ type DupFilter = 'any' | 'only' | 'none';
 export class ImportViewComponent {
   store = inject(TaskStore);
   private router = inject(Router);
+  readonly voice = inject(ImportVoiceController);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  readonly showVoiceHelp = signal(false);
+  readonly voiceHelpKeys: TranslationKey[] = [
+    'import.voice.help.category', 'import.voice.help.dialog', 'import.voice.help.also', 'import.voice.help.move', 'import.voice.help.select',
+    'import.voice.help.scroll', 'import.voice.help.remove', 'import.voice.help.remember', 'import.voice.help.all', 'import.voice.help.split',
+    'import.voice.help.note', 'import.voice.help.undo', 'import.voice.help.import', 'import.voice.help.stop',
+  ];
+
+  constructor() {
+    // The controller outlives this view (the dialogs share it), so leaving the page turns voice off.
+    inject(DestroyRef).onDestroy(() => this.voice.stop());
+    // Voice works on the rows as shown — sorted and filtered — and imports like the button does.
+    this.voice.setup(() => this.filteredRows(), async () => {
+      const n = this.selectedCount();
+      await this.commit(true);
+      return n;
+    });
+    // Keep the highlighted row in view as voice moves through a long statement.
+    effect(() => {
+      const key = this.voice.currentKey();
+      if (key == null) return;
+      setTimeout(() => {
+        this.host.nativeElement.querySelector(`[data-key="${key}"]`)
+          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    });
+  }
 
   readonly fileError = signal<string | null>(null);
 
@@ -356,7 +493,16 @@ export class ImportViewComponent {
     this.store.bankAccounts().find((a) => a.id === this.store.importAccountId()) ?? null);
   selectAccount(e: Event): string | null { return (e.target as HTMLSelectElement).value || null; }
 
-  async commit(): Promise<void> {
+  /**
+   * Import the selection. Rows a saved task already covers would come in twice, so ask first —
+   * unless voice already asked (its own yes/no question names the duplicates).
+   */
+  async commit(confirmed = false): Promise<void> {
+    const dups = this.store.importSelectedDuplicates();
+    if (dups > 0 && !confirmed) {
+      this.store.confirmImportDuplicates(dups, () => this.commit(true));
+      return;
+    }
     const done = await this.store.commitImport();
     // Only leave the import view once nothing is left; otherwise stay to finish the rest.
     if (done) void this.router.navigate(['/tasks']);
@@ -393,6 +539,7 @@ export class ImportViewComponent {
   value(e: Event): string { return (e.target as HTMLTextAreaElement).value; }
   isSelected(r: ImportRow): boolean { return this.store.importSelected().has(r.key); }
   isDuplicate(r: ImportRow): boolean { return this.store.importDuplicates().has(r.key); }
+  isRepeated(r: ImportRow): boolean { return this.store.importRepeats().has(r.key); }
   dupCount = computed(() => this.store.importDuplicates().size);
   amountLabel(r: ImportRow): string { return r.amount != null ? fmtMoney(r.amount) : this.store.t('import.amountNone'); }
   amountColor(r: ImportRow): string {
@@ -413,8 +560,14 @@ export class ImportViewComponent {
     this.store.removeImportRows(this.store.importSelected());
   }
 
-  // Importable rows currently shown under the title filter — what select-all acts on.
-  private visibleOkRows = computed<ImportRow[]>(() => this.filteredRows().filter((r) => r.ok));
+  // Importable rows currently shown under the filters — what select-all acts on. Rows a saved
+  // task already covers are left out, unless nothing else is shown (e.g. the Duplicates filter).
+  private visibleOkRows = computed<ImportRow[]>(() => {
+    const ok = this.filteredRows().filter((r) => r.ok);
+    const dups = this.store.importDuplicates();
+    const fresh = ok.filter((r) => !dups.has(r.key));
+    return fresh.length ? fresh : ok;
+  });
   visibleOkCount = computed(() => this.visibleOkRows().length);
   private visibleSelectedCount = computed(() => {
     const sel = this.store.importSelected();

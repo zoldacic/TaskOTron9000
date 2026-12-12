@@ -1,4 +1,4 @@
-import { dupSignature, duplicateRowKeys } from './import-dup';
+import { dupSignature, duplicateRowKeys, repeatedRowKeys } from './import-dup';
 import { ImportRow, Todo } from '../models';
 
 function todo(p: Partial<Todo>): Todo {
@@ -53,5 +53,17 @@ describe('duplicateRowKeys', () => {
   it('flags every row that matches the same saved task', () => {
     const rows = [row({ key: 1 }), row({ key: 2 }), row({ key: 3, title: 'ELSEWHERE' })];
     expect([...duplicateRowKeys(rows, [todo({})])]).toEqual([1, 2]);
+  });
+});
+
+describe('repeatedRowKeys', () => {
+  it('flags later rows that repeat an earlier row of the same preview, not the first one', () => {
+    const rows = [row({ key: 1 }), row({ key: 2, title: 'OTHER' }), row({ key: 3 }), row({ key: 4, title: ' acme  corp ' })];
+    expect([...repeatedRowKeys(rows)]).toEqual([3, 4]);
+  });
+
+  it('does not flag rows differing in date or amount', () => {
+    const rows = [row({ key: 1 }), row({ key: 2, date: '2026-07-16' }), row({ key: 3, amount: -120 })];
+    expect(repeatedRowKeys(rows).size).toBe(0);
   });
 });

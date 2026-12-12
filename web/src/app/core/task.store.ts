@@ -3,12 +3,13 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import {
   AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary,
-  Categories, DateKind, ImportCommitRow, ImportRow, Main,
+  Categories, DateKind, ImportCommitRow, ImportRow, Main, Recurrence,
   Report, ReportCategory, SavedQuery, Sub, TaskQuery, TitleDefault, Todo,
 } from '../models';
 import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday, isOverdue, Filter } from './todo-util';
 import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
-import { duplicateRowKeys } from './import-dup';
+import { duplicateRowKeys, repeatedRowKeys } from './import-dup';
+import { buildImportSuggester } from './import-suggest';
 import { drillCategory } from './report-drill';
 import { itemAmount, parseNum, plannedIn, plannedOut, plannedTotal } from './budget-util';
 import { toISO, addDays, startOfToday, diffDays } from './date-util';
@@ -28,6 +29,8 @@ export interface TaskDraft {
   dateKind: DateKind;
   bankAccountId: string | null;
   note: string;
+  /** How often the task comes back. Only "do it by" tasks repeat. */
+  recurrence: Recurrence;
   /** When set (edit only), also apply this main + subs to every task whose title contains `match`. */
   applyAll: boolean;
   /** Substring "Apply to all" matches on (case-insensitive). Defaults to the full title. */
@@ -95,6 +98,19 @@ export interface Confirm {
 }
 
 const SMART: Filter[] = ['all', 'today', 'upcoming', 'done'];
+/** Wording of the Excel export, sent as export.label.<key> — the keys ReportExport.cs reads. */
+const EXPORT_LABELS = [
+  'sheetSummary', 'sheetMonths', 'sheetTransactions', 'title', 'period', 'grouping', 'groupMain', 'groupSub',
+  'generated', 'moneyIn', 'moneyOut', 'net', 'count', 'category', 'spent', 'income', 'month', 'cumulative',
+  'chartByCategory', 'chartShare', 'chartPerMonth', 'chartBalance', 'date', 'colTitle', 'amount',
+  'mainCategory', 'subcategories', 'bankAccount', 'note', 'done', 'yes', 'uncategorized', 'empty',
+] as const;
+const RECURRENCE_KEYS = {
+  none: 'recurrence.none', weekly: 'recurrence.weekly', monthly: 'recurrence.monthly',
+  quarterly: 'recurrence.quarterly', yearly: 'recurrence.yearly',
+} as const;
+/** Marks an import row's categories as chosen by the user (dialog or voice). */
+const SET_BY_USER = { origin: 'manual', mainFromBatch: false, suggestion: undefined } as const;
 const isSmart = (f: Filter) => SMART.includes(f);
 
 /** SpeechRecognition error codes we have something useful to say about. */
@@ -217,6 +233,13 @@ export class TaskStore {
   readonly importSelected = signal<ReadonlySet<number>>(new Set());
   // Keys of the preview rows a saved task already covers (same title, amount and date).
   readonly importDuplicates = computed(() => duplicateRowKeys(this.importRows() ?? [], this.todos()));
+  /** Rows that repeat an earlier row of the same preview (e.g. two overlapping files loaded). */
+  readonly importRepeats = computed(() => repeatedRowKeys(this.importRows() ?? []));
+  /** Selected rows a saved task already covers — importing them would create a second copy. */
+  readonly importSelectedDuplicates = computed(() => {
+    const dups = this.importDuplicates();
+    return (this.importRows() ?? []).filter((r) => r.ok && dups.has(r.key) && this.importSelected().has(r.key)).length;
+  });
 
   // ---- bank accounts ----
   readonly newBankAccount = signal('');
@@ -249,6 +272,8 @@ export class TaskStore {
   // Selection grain: 'main' → repSel holds main ids; 'sub' → repSel holds sub ids.
   readonly repMode = signal<'main' | 'sub'>('main');
   readonly repSel = signal<string[] | null>(null); // null = all
+  readonly repExporting = signal(false);
+  readonly repExportError = signal<string | null>(null);
   // Time-series chart style; purely presentational, so switching needs no reload.
   readonly repChart = signal<'bars' | 'line' | 'cumulative'>('bars');
   // Category-breakdown chart style; also purely presentational.
@@ -740,7 +765,7 @@ export class TaskStore {
     this.expandedMains.set(this.mainsWithSelection(catIds));
     this.taskDialog.set({
       id: null, title: '', due, mainId: this.inheritedMainId(), catIds, amountStr: '', dateKind: 'due',
-      bankAccountId: null, note: '', applyAll: false, match: '',
+      bankAccountId: null, note: '', recurrence: 'none', applyAll: false, match: '',
     });
   }
   openEdit(id: number): void {
@@ -751,9 +776,12 @@ export class TaskStore {
     this.taskDialog.set({
       id, title: t.title, due: t.due, mainId: t.mainId || this.firstMainId(), catIds: [...t.catIds],
       amountStr: t.amount == null ? '' : String(t.amount), dateKind: t.dateKind ?? 'due',
-      bankAccountId: t.bankAccountId, note: t.note ?? '', applyAll: false, match: t.title.trim(),
+      bankAccountId: t.bankAccountId, note: t.note ?? '', recurrence: t.recurrence ?? 'none',
+      applyAll: false, match: t.title.trim(),
     });
   }
+  /** "Monthly" etc. for a repetition, in the app's language. */
+  recurrenceLabel(r: Recurrence): string { return this.t(RECURRENCE_KEYS[r]); }
   isMainExpanded(id: string): boolean { return this.expandedMains().has(id); }
   toggleMainExpand(id: string): void {
     const next = new Set(this.expandedMains());
@@ -809,6 +837,7 @@ export class TaskStore {
     const body = {
       title: d.title.trim(), due: d.due, amount, dateKind: d.dateKind,
       mainId: d.mainId, catIds: d.catIds, bankAccountId: d.bankAccountId, note,
+      recurrence: d.dateKind === 'due' ? d.recurrence : 'none' as const,
     };
     // Capture the "apply to all" targets from the current query before the update refreshes state.
     const targetIds = d.id != null && d.applyAll ? this.draftMatchTargets().map((t) => t.id) : [];
@@ -834,6 +863,11 @@ export class TaskStore {
     return this.speech.supported;
   }
 
+  /** A SpeechRecognition error code as a translated, actionable message. */
+  voiceErrorMessage(code: string): string {
+    return this.t(VOICE_ERROR_KEYS[code] ?? 'voice.error.generic');
+  }
+
   /** Open the mic dialog and start listening (or show the unsupported state). */
   openVoice(): void {
     this.voiceOpen.set(true);
@@ -857,7 +891,8 @@ export class TaskStore {
     this.voiceTranscript.set('');
     this.voiceError.set(null);
     const started = this.speech.start(this.voiceLang(), {
-      onTranscript: (text) => this.voiceTranscript.set(text),
+      // An empty chunk (Android sends one after a short word) must not wipe out what was heard.
+      onTranscript: (text, _final, alts) => { const said = text || alts[0] || ''; if (said) this.voiceTranscript.set(said); },
       onError: (code) => {
         this.voiceError.set(this.t(VOICE_ERROR_KEYS[code] ?? 'voice.error.generic'));
         this.voiceListening.set(false);
@@ -1038,9 +1073,26 @@ export class TaskStore {
   }
   async parseImport(): Promise<void> {
     const rows = await firstValueFrom(this.api.parseImport(this.importText()));
-    // Each row needs a main: keep any remembered from a title default, else the batch default.
+    // Each row needs a main. In order: a saved title default, a suggestion learned from earlier
+    // transactions of the same merchant, else the batch default (which then follows the dropdown).
     const def = this.importMainId() ?? this.firstMainId();
-    const mapped = rows.map((r) => ({ ...r, mainId: r.mainId ?? def, note: r.note ?? '' }));
+    const suggest = buildImportSuggester(this.todos());
+    const knownMains = new Set(this.mains().map((m) => m.id));
+    const knownSubs = new Set(this.subs().map((x) => x.id));
+    const mapped = rows.map((r): ImportRow => {
+      const row = { ...r, note: r.note ?? '' };
+      if (r.mainId || r.catIds.length) {
+        return { ...row, mainId: r.mainId ?? def, origin: 'saved', mainFromBatch: !r.mainId };
+      }
+      const s = suggest(r.title);
+      if (s && knownMains.has(s.mainId)) {
+        return {
+          ...row, mainId: s.mainId, catIds: s.catIds.filter((id) => knownSubs.has(id)),
+          origin: 'suggested', mainFromBatch: false, suggestion: { count: s.count, example: s.example },
+        };
+      }
+      return { ...row, mainId: def, mainFromBatch: true };
+    });
     this.importRows.set(mapped);
     // Start with nothing selected so the user opts rows in deliberately.
     this.importSelected.set(new Set());
@@ -1075,12 +1127,34 @@ export class TaskStore {
     for (const key of drop) sel.delete(key);
     this.importSelected.set(sel);
   }
-  /** Set the batch default main, remember it across sessions, and apply it to every parsed row. */
+  /**
+   * Set the batch default main and remember it across sessions. Parsed rows still on the batch
+   * default follow it; rows set by a saved default, a suggestion or the user keep theirs.
+   */
   setImportMain(mainId: string | null): void {
     this.importMainId.set(mainId);
     writeStoredImportMain(mainId);
     const rows = this.importRows();
-    if (mainId && rows) this.importRows.set(rows.map((r) => ({ ...r, mainId })));
+    if (mainId && rows) this.importRows.set(rows.map((r) => (r.mainFromBatch ? { ...r, mainId } : r)));
+  }
+  /** Ask before replacing all data with a backup (the backups page runs the restore). */
+  confirmRestoreBackup(when: string, run: () => Promise<void>): void {
+    this.ask({
+      title: this.t('confirm.restoreBackup.title'),
+      message: this.t('confirm.restoreBackup.message', { when }),
+      confirmLabel: this.t('confirm.restoreBackup.confirm'),
+      run,
+    });
+  }
+  /** Ask before importing a selection that includes rows a saved task already covers. */
+  confirmImportDuplicates(count: number, run: () => void | Promise<void>): void {
+    this.ask({
+      title: this.t('confirm.importDuplicates.title'),
+      message: this.t('confirm.importDuplicates.message', { count }),
+      confirmLabel: this.t('confirm.importDuplicates.confirm'),
+      confirmKind: 'primary',
+      run,
+    });
   }
   /**
    * Import the selected, importable rows and leave the rest in the preview to keep working on.
@@ -1305,7 +1379,7 @@ export class TaskStore {
     // Apply the main + subs + note to this row (and rows whose title contains the match, if requested).
     this.importRows.set((this.importRows() ?? []).map((r) =>
       r.key === c.key || (c.applyAll && match !== '' && r.title.trim().toLowerCase().includes(match))
-        ? { ...r, mainId: c.mainId, catIds: [...c.catIds], note: c.note } : r));
+        ? { ...r, mainId: c.mainId, catIds: [...c.catIds], note: c.note, ...SET_BY_USER } : r));
     // Close now: the row change above is applied, so persistence below must not gate the dialog.
     this.importCat.set(null);
     // Persist / clear the remembered default under the chosen merchant substring (main + subs).
@@ -1335,22 +1409,80 @@ export class TaskStore {
   saveImportSplit(): void {
     const s = this.importSplit();
     if (!s) return;
-    const rows = this.importRows();
-    if (!rows) return;
     if (!s.aAmount.trim() || Number.isNaN(Number(s.aAmount))) return;
-    const a = Math.round(Number(s.aAmount) * 100) / 100;
-    const b = Math.round((s.total - a) * 100) / 100;
-    const orig = rows.find((r) => r.key === s.key);
-    if (!orig) return;
-    const nextKey = Math.max(...rows.map((r) => r.key)) + 1;
-    const partA: ImportRow = { ...orig, title: s.aTitle.trim() || orig.title, amount: a, ok: true };
-    const partB: ImportRow = { ...orig, key: nextKey, title: s.bTitle.trim() || orig.title, amount: b, ok: true };
-    this.importRows.set(rows.flatMap((r) => (r.key === s.key ? [partA, partB] : [r])));
-    // The new part inherits the original row's selection (part 1 keeps its key, so it's unaffected).
-    if (this.importSelected().has(s.key)) {
-      this.importSelected.set(new Set(this.importSelected()).add(nextKey));
-    }
+    if (this.splitImportRow(s.key, Number(s.aAmount), s.aTitle, s.bTitle) === null) return;
     this.importSplit.set(null);
+  }
+  /**
+   * Split one preview row in two: part 1 keeps the key and takes `amountA`, part 2 gets a fresh
+   * key and the remainder, so they always add back up to the original. Returns part 2's key
+   * and both amounts, or null when the row is gone. Shared by the Split dialog and voice.
+   */
+  splitImportRow(key: number, amountA: number, titleA = '', titleB = ''): { keyB: number; a: number; b: number } | null {
+    const rows = this.importRows();
+    const orig = rows?.find((r) => r.key === key);
+    if (!rows || !orig || orig.amount == null) return null;
+    const a = Math.round(amountA * 100) / 100;
+    const b = Math.round((orig.amount - a) * 100) / 100;
+    const keyB = Math.max(...rows.map((r) => r.key)) + 1;
+    const partA: ImportRow = { ...orig, title: titleA.trim() || orig.title, amount: a, ok: true };
+    const partB: ImportRow = { ...orig, key: keyB, title: titleB.trim() || orig.title, amount: b, ok: true };
+    this.importRows.set(rows.flatMap((r) => (r.key === key ? [partA, partB] : [r])));
+    // The new part inherits the original row's selection (part 1 keeps its key, so it's unaffected).
+    if (this.importSelected().has(key)) {
+      this.importSelected.set(new Set(this.importSelected()).add(keyB));
+    }
+    return { keyB, a, b };
+  }
+
+  /** Set the main category and subcategories of the given preview rows (used by voice). */
+  setImportRowCats(keys: Iterable<number>, mainId: string, catIds: string[]): void {
+    const set = new Set(keys);
+    this.importRows.set((this.importRows() ?? []).map((r) =>
+      set.has(r.key) ? { ...r, mainId, catIds: [...catIds], ...SET_BY_USER } : r));
+  }
+  /** Set or clear ('' ) one preview row's note (used by voice). */
+  setImportRowNote(key: number, note: string): void {
+    this.importRows.set((this.importRows() ?? []).map((r) => (r.key === key ? { ...r, note } : r)));
+  }
+  /**
+   * Remember a row's categories for future imports under its whole title — the same saved
+   * default the "Assign categories" dialog writes, there with a narrower match if chosen.
+   */
+  /**
+   * Create or change a saved category ("Remember" rule) from the Manage categories page.
+   * Renaming the match moves the rule: the new one is written first, then the old one goes.
+   * Returns an error message to show, or null when saved.
+   */
+  async saveTitleDefault(original: string | null, match: string, mainId: string, catIds: string[]): Promise<string | null> {
+    const norm = match.trim().toLowerCase();
+    if (!norm) return this.t('rules.errorEmpty');
+    const old = original?.trim().toLowerCase() ?? null;
+    if (norm !== old && this.titleDefaults().some((d) => d.normalizedTitle === norm)) {
+      return this.t('rules.errorExists', { match: norm });
+    }
+    await firstValueFrom(this.api.putTitleDefault(norm, catIds, mainId));
+    if (old && old !== norm) await firstValueFrom(this.api.deleteTitleDefault(old));
+    await this.refreshTitleDefaults();
+    return null;
+  }
+  /** Ask, then delete a saved category rule. Tasks already imported keep their categories. */
+  askDeleteTitleDefault(match: string): void {
+    this.ask({
+      title: this.t('confirm.deleteRule.title'),
+      message: this.t('confirm.deleteRule.message', { match }),
+      confirmLabel: this.t('confirm.deleteRule.confirm'),
+      run: async () => {
+        await firstValueFrom(this.api.deleteTitleDefault(match));
+        await this.refreshTitleDefaults();
+      },
+    });
+  }
+  async rememberImportDefault(title: string, mainId: string, catIds: string[]): Promise<void> {
+    const match = title.trim().toLowerCase();
+    if (!match) return;
+    await firstValueFrom(this.api.putTitleDefault(match, catIds, mainId));
+    await this.refreshTitleDefaults();
   }
 
   // ---- reports ----
@@ -1359,6 +1491,33 @@ export class TaskStore {
     this.repDrill.set(null);
     this.report.set(await firstValueFrom(
       this.api.getReport(this.repStart(), this.repEnd(), this.repSel(), this.repMode())));
+  }
+  /**
+   * Download the current report (period, grouping and selection) as an Excel workbook. Its
+   * wording is sent along in the app's language, so the file's sheets and charts match it.
+   */
+  async exportReport(): Promise<void> {
+    if (this.repExporting()) return;
+    this.repExporting.set(true);
+    this.repExportError.set(null);
+    try {
+      const labels = Object.fromEntries(EXPORT_LABELS.map((k) => [k, this.t(`export.label.${k}`)]));
+      const blob = await firstValueFrom(this.api.exportReport({
+        from: this.repStart(), to: this.repEnd(), groupBy: this.repMode(), categories: this.repSel(), labels,
+      }));
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `taskotron-${this.repStart()}_${this.repEnd()}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      this.repExportError.set(this.t('export.failed'));
+    } finally {
+      this.repExporting.set(false);
+    }
   }
   /** Open the "which transactions are in this bar" dialog for a breakdown row. */
   openRepDrill(cat: ReportCategory): void { this.repDrill.set(cat); }

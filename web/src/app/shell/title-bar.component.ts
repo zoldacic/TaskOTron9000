@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TaskStore } from '../core/task.store';
 import { AuthService } from '../core/auth.service';
+import { ConnectionService } from '../core/connection.service';
 import { IconComponent } from '../shared/icon.component';
 
 @Component({
@@ -17,7 +18,7 @@ import { IconComponent } from '../shared/icon.component';
         <div class="logo"></div>
         <span class="name">TASK-O-TRON 9000</span>
         <span class="status">
-          <span class="dot"></span>{{ store.t('titlebar.status', { count: store.pendingCount() }) }}
+          <span class="dot" [class.off]="conn.offline()"></span>{{ store.t(conn.offline() ? 'titlebar.statusOffline' : 'titlebar.status', { count: store.pendingCount() }) }}
         </span>
       </div>
       <div class="win">
@@ -67,6 +68,8 @@ import { IconComponent } from '../shared/icon.component';
       width: 7px; height: 7px; background: var(--color-income);
       box-shadow: 0 0 8px var(--color-income); animation: omBlink 1.8s ease-in-out infinite;
     }
+    .dot.off { background: var(--color-amber); box-shadow: 0 0 8px var(--color-amber); animation: none;
+    }
     .win { display: flex; height: 100%; }
     .win button {
       width: 46px; height: 100%; border: 0; background: transparent;
@@ -86,4 +89,5 @@ import { IconComponent } from '../shared/icon.component';
 export class TitleBarComponent {
   store = inject(TaskStore);
   auth = inject(AuthService);
+  conn = inject(ConnectionService);
 }

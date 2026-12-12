@@ -3,15 +3,24 @@ import { TaskStore } from '../../core/task.store';
 import { fmtMoney } from '../../core/money-util';
 import { ReportBucket, ReportCategory } from '../../models';
 import { UNCATEGORIZED } from '../../core/report-drill';
+import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-report-view',
+  imports: [IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="view om-scroll">
       <header class="head">
         <h1 class="view-title">{{ store.t('report.title') }}</h1>
         <div class="view-sub">{{ store.t('report.sub') }}</div>
+        <div class="head-actions">
+          <button class="btn" [disabled]="store.repExporting()" [title]="store.t('export.hint')" (click)="store.exportReport()">
+            <app-icon name="bar-chart" [size]="14" />
+            {{ store.repExporting() ? store.t('export.working') : store.t('export.button') }}
+          </button>
+          @if (store.repExportError(); as err) { <span class="export-error">{{ err }}</span> }
+        </div>
       </header>
 
       <!-- range -->
@@ -243,6 +252,9 @@ import { UNCATEGORIZED } from '../../core/report-drill';
   styles: [`
     .view { height: 100%; overflow-y: auto; padding-bottom: 40px; }
     .head { padding: 24px 24px 16px; }
+    .head-actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+    .head-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+    .export-error { color: var(--color-danger); font-size: 13px; }
     .block { padding: 18px 24px; }
     .range { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
     .date { max-width: 190px; font-family: var(--font-mono); }

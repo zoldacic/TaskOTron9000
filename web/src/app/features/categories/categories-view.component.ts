@@ -1,18 +1,28 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
+import { SavedRulesComponent } from './saved-rules.component';
 
 @Component({
   selector: 'app-categories-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, SavedRulesComponent],
   template: `
     <div class="view">
       <header class="head">
         <h1 class="view-title">{{ store.t('cat.title') }}</h1>
         <div class="view-sub">{{ store.t('cat.sub') }}</div>
+        <div class="seg tabs">
+          <button type="button" class="seg-opt" [class.active]="tab() === 'cats'" (click)="tab.set('cats')">{{ store.t('cat.tabCategories') }}</button>
+          <button type="button" class="seg-opt" [class.active]="tab() === 'rules'" (click)="tab.set('rules')">
+            {{ store.t('cat.tabRules') }} <span class="tab-count">{{ store.titleDefaults().length }}</span>
+          </button>
+        </div>
       </header>
 
+      @if (tab() === 'rules') {
+        <div class="rules-scroll"><app-saved-rules /></div>
+      } @else {
       <div class="cols">
         <!-- main categories -->
         <section class="col mains">
@@ -61,11 +71,15 @@ import { IconComponent } from '../../shared/icon.component';
           }
         </section>
       </div>
+      }
     </div>
   `,
   styles: [`
     .view { display: flex; flex-direction: column; height: 100%; }
     .head { padding: 24px 24px 16px; }
+    .tabs { margin-top: 14px; display: inline-flex; }
+    .tab-count { font-family: var(--font-mono); font-size: 11px; opacity: 0.7; margin-left: 4px; }
+    .rules-scroll { flex: 1; min-height: 0; overflow-y: auto; border-top: 2px solid var(--color-divider); }
     .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px 1fr; }
     .col { padding: 20px 24px; overflow-y: auto; }
     .mains { border-right: 2px solid var(--color-divider); }
@@ -97,6 +111,8 @@ import { IconComponent } from '../../shared/icon.component';
 })
 export class CategoriesViewComponent {
   store = inject(TaskStore);
+  /** Categories, or the saved categories that pre-fill bank imports. */
+  readonly tab = signal<'cats' | 'rules'>('cats');
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }
   rename(kind: 'main' | 'sub', id: string, value: string): void { this.store.openRename(kind, id, value); }

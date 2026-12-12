@@ -17,7 +17,8 @@ internal static class Mapping
         t.Categories.Select(c => c.Id).OrderBy(x => x).ToList(),
         t.BankAccountId,
         t.Note,
-        t.DoneAt?.ToString("yyyy-MM-dd"));
+        t.DoneAt?.ToString("yyyy-MM-dd"),
+        t.Recurrence);
 
     public static BudgetItemDto ToDto(this BudgetItem i) => new(
         i.Id,

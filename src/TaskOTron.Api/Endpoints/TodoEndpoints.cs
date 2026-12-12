@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TaskOTron.Api.Data;
 using TaskOTron.Api.Dtos;
 using TaskOTron.Api.Models;
+using TaskOTron.Api.Services;
 
 namespace TaskOTron.Api.Endpoints;
 
@@ -46,6 +47,7 @@ public static class TodoEndpoints
                 BankAccountId = dto.BankAccountId,
                 Note = NormalizeNote(dto.Note),
                 Categories = await LoadSubs(db, dto.CatIds),
+                Recurrence = RecurrenceFor(dto),
             };
             db.Todos.Add(t);
             await db.SaveChangesAsync();
@@ -74,6 +76,7 @@ public static class TodoEndpoints
             t.MainId = dto.MainId;
             t.BankAccountId = dto.BankAccountId;
             t.Note = NormalizeNote(dto.Note);
+            t.Recurrence = RecurrenceFor(dto);
             t.Categories.Clear();
             foreach (var s in await LoadSubs(db, dto.CatIds)) t.Categories.Add(s);
             // Done is intentionally preserved (matches the prototype's edit path).
@@ -88,7 +91,18 @@ public static class TodoEndpoints
             if (t is null) return Results.NotFound();
             t.Done = !t.Done;
             // Stamp the completion day (server-local, like the client's "today"); clear it on reopen.
-            t.DoneAt = t.Done ? DateOnly.FromDateTime(DateTime.Now) : null;
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            t.DoneAt = t.Done ? today : null;
+
+            // A repeating task: ticking it off brings in the next one (once — not again if it is
+            // ticked, unticked and ticked); unticking takes that copy back if it is unchanged.
+            var next = await db.Todos.Include(x => x.Categories)
+                .Where(x => x.RecurrenceParentId == t.Id).OrderBy(x => x.Id).FirstOrDefaultAsync();
+            if (t.Done && t.Recurrence != Recurrence.None && next is null)
+                db.Todos.Add(RecurrenceRules.CreateNext(t, today));
+            else if (!t.Done && next is not null && RecurrenceRules.IsUntouchedNext(t, next))
+                db.Todos.Remove(next);
+
             await db.SaveChangesAsync();
             return Results.Ok(t.ToDto());
         });
@@ -162,4 +176,8 @@ public static class TodoEndpoints
         if (string.IsNullOrEmpty(id)) return true; // null = no account
         return await db.BankAccounts.AnyAsync(a => a.Id == id);
     }
+
+    // Only "do it by" tasks repeat: a bank transaction is a fixed past date.
+    private static Recurrence RecurrenceFor(TodoWriteDto dto) =>
+        dto.DateKind == DateKind.Due ? dto.Recurrence : Recurrence.None;
 }
