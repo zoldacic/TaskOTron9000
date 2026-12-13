@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
+import { TitleTextComponent } from '../../shared/title-text.component';
 import { TaskStore } from '../../core/task.store';
 import { Todo } from '../../models';
 import { IconComponent } from '../../shared/icon.component';
@@ -8,7 +9,7 @@ import { fmtMoney } from '../../core/money-util';
 @Component({
   selector: 'app-task-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, TitleTextComponent],
   template: `
     <div class="row rule-1" [class.selected]="store.selecting() && store.isSelected(todo.id)">
       @if (store.selecting()) {
@@ -23,7 +24,7 @@ import { fmtMoney } from '../../core/money-util';
       }
 
       <button class="main" (click)="store.selecting() ? store.toggleSelected(todo.id) : store.openEdit(todo.id)">
-        <div class="title" [class.done]="todo.done">{{ todo.title }}</div>
+        <div class="title" [class.done]="todo.done"><app-title-text [text]="todo.title" /></div>
         <div class="meta">
           @if (badge()) { <span class="due" [style.color]="dueColor()">{{ badge() }}</span> }
           @if (todo.recurrence && todo.recurrence !== 'none') {

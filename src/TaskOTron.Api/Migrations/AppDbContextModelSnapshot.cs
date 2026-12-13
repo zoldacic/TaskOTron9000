@@ -159,6 +159,20 @@ namespace TaskOTron.Api.Migrations
                     b.ToTable("Subs");
                 });
 
+            modelBuilder.Entity("TaskOTron.Api.Models.TitleAlias", b =>
+                {
+                    b.Property<string>("Match")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Match");
+
+                    b.ToTable("TitleAliases");
+                });
+
             modelBuilder.Entity("TaskOTron.Api.Models.TitleDefault", b =>
                 {
                     b.Property<string>("NormalizedTitle")

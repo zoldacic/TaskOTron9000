@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { TitleTextComponent } from '../../shared/title-text.component';
 import { FilterInputComponent } from '../../shared/filter-input.component';
 import { Router } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
@@ -21,7 +22,7 @@ type DupFilter = 'any' | 'only' | 'none';
 @Component({
   selector: 'app-import-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, ImportGroupsComponent, FilterInputComponent],
+  imports: [IconComponent, ImportGroupsComponent, FilterInputComponent, TitleTextComponent],
   template: `
     <div class="view">
       <header class="head">
@@ -206,7 +207,7 @@ type DupFilter = 'any' | 'only' | 'none';
                       @if (voice.active()) {
                         <span class="row-num" [title]="store.t('import.voice.rowNumber', { n: i + 1 })">{{ i + 1 }}</span>
                       }
-                      {{ r.title }}
+                      <app-title-text [text]="r.title" />
                     </span>
                     <span class="t-date">{{ r.date ?? '—' }}</span>
                     <span class="t-amount" [style.color]="amountColor(r)">{{ amountLabel(r) }}</span>
@@ -217,6 +218,7 @@ type DupFilter = 'any' | 'only' | 'none';
                   </div>
                   <div class="row-cats">
                     <button class="cat-edit" (click)="store.openImportCat(r.key)">{{ store.t('import.editCategories') }}</button>
+                    <button class="cat-edit" [title]="store.t('alias.nameHint')" (click)="store.openAlias({ title: r.title })">{{ store.t('alias.nameBtn') }}</button>
                     @if (r.amount != null) {
                       <button class="cat-edit" (click)="store.openImportSplit(r.key)">{{ store.t('import.split') }}</button>
                     }

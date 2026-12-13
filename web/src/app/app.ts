@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, effect, inject } from '@angular/core';
+import { AliasDialogComponent } from './dialogs/alias-dialog.component';
 import { RouterOutlet } from '@angular/router';
 import { TaskStore } from './core/task.store';
 import { AuthService } from './core/auth.service';
@@ -27,8 +28,7 @@ import { IconComponent } from './shared/icon.component';
     TaskDialogComponent, CategoryRenameDialogComponent, MoveSubDialogComponent,
     ImportCatDialogComponent, ImportSplitDialogComponent, ConfirmDialogComponent,
     SaveQueryDialogComponent, VoiceDialogComponent, ReportDrillDialogComponent,
-    BudgetDialogComponent, BudgetItemDialogComponent, IconComponent,
-  ],
+    BudgetDialogComponent, BudgetItemDialogComponent, IconComponent, AliasDialogComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

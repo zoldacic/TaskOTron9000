@@ -25,6 +25,16 @@ import { fmtMoney } from '../core/money-util';
             <input class="input" [value]="d.title" [placeholder]="store.t('dialog.task.titlePlaceholder')"
                    (input)="patch({ title: value($event) })" autofocus>
           </label>
+          @if (d.id != null && d.title.trim()) {
+            <div class="alias-line">
+              @if (store.aliasOf(d.title); as name) {
+                <span>{{ store.t('alias.shownAs', { name }) }}</span>
+              }
+              <button type="button" class="link-btn" (click)="store.openAlias({ title: d.title })">
+                {{ store.t(store.aliasOf(d.title) ? 'alias.changeName' : 'alias.nameBtn') }}
+              </button>
+            </div>
+          }
 
           <div class="field mt switch-row">
             <span class="kicker">
@@ -226,6 +236,8 @@ import { fmtMoney } from '../core/money-util';
     .sub-check { margin: 8px 0 0 24px; }
     .match-picker { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 24px; }
     .match-hint { font-size: 12px; color: var(--muted-strong); }
+    .alias-line { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--muted); }
+    .link-btn { background: none; border: 0; padding: 0; color: var(--color-accent-400); font: inherit; cursor: pointer; text-decoration: underline; }
     .match-title {
       align-self: flex-start; font-family: var(--font-mono); font-size: 13px;
       padding: 4px 8px; background: var(--tint-surface); border: 1px solid var(--color-divider);

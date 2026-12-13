@@ -5,7 +5,7 @@ import { API_BASE } from './api-base';
 import {
   AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
   BudgetSummary, BudgetWrite, Categories, ImportCommitRow, ImportRow, Main,
-  Report, SavedQuery, Sub, TaskQuery, TitleDefault, Todo, TodoWrite,
+  Report, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite,
 } from '../models';
 
 /**
@@ -131,6 +131,18 @@ export class ApiService {
   getBudgetComparison(id: string, groupBy: 'main' | 'sub'): Observable<BudgetCompare> {
     const params = new HttpParams().set('groupBy', groupBy);
     return this.http.get<BudgetCompare>(`${this.base}/api/budgets/${id}/comparison`, { params });
+  }
+
+  // ---- title aliases (readable names) ----
+  getTitleAliases(): Observable<TitleAlias[]> {
+    return this.http.get<TitleAlias[]>(`${this.base}/api/title-aliases`);
+  }
+  putTitleAlias(match: string, name: string): Observable<TitleAlias> {
+    return this.http.put<TitleAlias>(`${this.base}/api/title-aliases`, { match, name });
+  }
+  deleteTitleAlias(match: string): Observable<void> {
+    const params = new HttpParams({ encoder: STRICT }).set('match', match);
+    return this.http.delete<void>(`${this.base}/api/title-aliases`, { params });
   }
 
   // ---- title defaults ----

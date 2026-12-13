@@ -117,6 +117,7 @@ public record BudgetCompareDto(
 // ---- Title defaults ----
 /// <summary>Amount null: the rule applies whatever the amount; otherwise only to that exact amount.</summary>
 public record TitleDefaultDto(string NormalizedTitle, List<string> CatIds, string? MainId, decimal? Amount = null);
+public record TitleAliasDto(string Match, string Name);
 public record TitleDefaultWriteDto(string Match, List<string> CatIds, string? MainId = null, decimal? Amount = null);
 
 // ---- Import ----

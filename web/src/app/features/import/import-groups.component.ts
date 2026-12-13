@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { TitleTextComponent } from '../../shared/title-text.component';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
@@ -13,7 +14,7 @@ import { ImportRow } from '../../models';
 @Component({
   selector: 'app-import-groups',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, TitleTextComponent],
   template: `
     @for (g of groups(); track g.key) {
       <div class="grow rule-1" [class.dim]="!anySelected(g)">
@@ -21,7 +22,7 @@ import { ImportRow } from '../../models';
           <input type="checkbox" class="sel-box" [title]="store.t('import.groups.select')"
                  [checked]="allSelected(g)" [indeterminate]="anySelected(g) && !allSelected(g)"
                  [disabled]="okKeys(g).length === 0" (change)="select(g, $event)" />
-          <span class="g-title" [title]="g.title">{{ g.title }}</span>
+          <span class="g-title" [title]="g.title"><app-title-text [text]="g.title" /></span>
           <span class="g-count">×{{ g.rows.length }}</span>
           <span class="g-total" [style.color]="color(g.total)">{{ g.total == null ? '—' : money(g.total) }}</span>
         </div>

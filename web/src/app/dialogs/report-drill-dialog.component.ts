@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { TitleTextComponent } from '../shared/title-text.component';
 import { TaskStore } from '../core/task.store';
 import { Todo } from '../models';
 import { UNCATEGORIZED } from '../core/report-drill';
@@ -12,7 +13,7 @@ import { IconComponent } from '../shared/icon.component';
 @Component({
   selector: 'app-report-drill-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, TitleTextComponent],
   template: `
     @if (store.repDrill(); as d) {
       <div class="dialog-backdrop" (click)="close()">
@@ -31,7 +32,7 @@ import { IconComponent } from '../shared/icon.component';
                 <li class="row rule-1">
                   <span class="date">{{ t.due ?? store.t('dialog.reportDrill.noDate') }}</span>
                   <span class="body">
-                    <span class="title" [class.done]="t.done">{{ t.title }}</span>
+                    <span class="title" [class.done]="t.done"><app-title-text [text]="t.title" /></span>
                     @for (n of subNames(t); track n) {
                       <span class="tag tag-neutral">{{ n }}</span>
                     } @empty {

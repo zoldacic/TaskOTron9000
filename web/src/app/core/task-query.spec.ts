@@ -28,6 +28,8 @@ describe('matchesQuery', () => {
   it('title text is a case-insensitive substring', () => {
     expect(matchesQuery(todo({ title: 'Buy Milk' }), query({ text: 'milk' }))).toBe(true);
     expect(matchesQuery(todo({ title: 'Buy Milk' }), query({ text: 'eggs' }))).toBe(false);
+    expect(matchesQuery(todo({ title: '46730396076' }), query({ text: 'mamma' }), 'Mamma')).toBe(true);
+    expect(matchesQuery(todo({ title: '46730396076' }), query({ text: 'mamma' }))).toBe(false);
   });
 
   it('categories match ANY of the selected sub ids', () => {

@@ -62,6 +62,12 @@ export interface BankAccount {
   taskCount: number;
 }
 
+/** A readable name for a bank text or phone number (display only). */
+export interface TitleAlias {
+  match: string;
+  name: string;
+}
+
 export interface TitleDefault {
   normalizedTitle: string;
   catIds: string[];

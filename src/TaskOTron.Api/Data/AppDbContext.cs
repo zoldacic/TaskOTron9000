@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Sub> Subs => Set<Sub>();
     public DbSet<Todo> Todos => Set<Todo>();
     public DbSet<TitleDefault> TitleDefaults => Set<TitleDefault>();
+    public DbSet<TitleAlias> TitleAliases => Set<TitleAlias>();
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
     public DbSet<SavedQuery> SavedQueries => Set<SavedQuery>();
     public DbSet<Budget> Budgets => Set<Budget>();
@@ -91,6 +92,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(s => s.BudgetItems)
                 .UsingEntity("BudgetItemSub");
         });
+
+        b.Entity<TitleAlias>(e => e.HasKey(a => a.Match));
 
         b.Entity<TitleDefault>(e =>
         {

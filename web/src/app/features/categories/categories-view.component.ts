@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { TitleAliasesComponent } from './title-aliases.component';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { SavedRulesComponent } from './saved-rules.component';
@@ -6,7 +7,7 @@ import { SavedRulesComponent } from './saved-rules.component';
 @Component({
   selector: 'app-categories-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, SavedRulesComponent],
+  imports: [IconComponent, SavedRulesComponent, TitleAliasesComponent],
   template: `
     <div class="view">
       <header class="head">
@@ -17,11 +18,16 @@ import { SavedRulesComponent } from './saved-rules.component';
           <button type="button" class="seg-opt" [class.active]="tab() === 'rules'" (click)="tab.set('rules')">
             {{ store.t('cat.tabRules') }} <span class="tab-count">{{ store.titleDefaults().length }}</span>
           </button>
+          <button type="button" class="seg-opt" [class.active]="tab() === 'names'" (click)="tab.set('names')">
+            {{ store.t('cat.tabNames') }} <span class="tab-count">{{ store.titleAliases().length }}</span>
+          </button>
         </div>
       </header>
 
       @if (tab() === 'rules') {
         <div class="rules-scroll"><app-saved-rules /></div>
+      } @else if (tab() === 'names') {
+        <div class="rules-scroll"><app-title-aliases /></div>
       } @else {
       <div class="cols">
         <!-- main categories -->
@@ -112,7 +118,7 @@ import { SavedRulesComponent } from './saved-rules.component';
 export class CategoriesViewComponent {
   store = inject(TaskStore);
   /** Categories, or the saved categories that pre-fill bank imports. */
-  readonly tab = signal<'cats' | 'rules'>('cats');
+  readonly tab = signal<'cats' | 'rules' | 'names'>('cats');
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }
   rename(kind: 'main' | 'sub', id: string, value: string): void { this.store.openRename(kind, id, value); }

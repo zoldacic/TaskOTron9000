@@ -34,10 +34,11 @@ export function isEmptyQuery(q: TaskQuery): boolean {
   );
 }
 
-export function matchesQuery(t: Todo, q: TaskQuery): boolean {
-  // Title text (case-insensitive substring).
+/** `alias`: the task's readable name, if one is set; the text search matches it too. */
+export function matchesQuery(t: Todo, q: TaskQuery, alias: string | null = null): boolean {
+  // Title text (case-insensitive substring), or the readable name.
   const text = q.text.trim().toLowerCase();
-  if (text && !t.title.toLowerCase().includes(text)) return false;
+  if (text && !t.title.toLowerCase().includes(text) && !(alias ?? '').toLowerCase().includes(text)) return false;
 
   // Categories: task must carry at least one of the selected sub ids.
   if (q.catIds.length && !q.catIds.some((c) => t.catIds.includes(c))) return false;

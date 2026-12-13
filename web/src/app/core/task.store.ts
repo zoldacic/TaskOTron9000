@@ -4,7 +4,7 @@ import { ApiService } from './api.service';
 import {
   AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary,
   Categories, DateKind, ImportCommitRow, ImportRow, Main, Recurrence,
-  Report, ReportCategory, SavedQuery, Sub, TaskQuery, TitleDefault, Todo,
+  Report, ReportCategory, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
 } from '../models';
 import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday, isOverdue, Filter } from './todo-util';
 import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
@@ -12,6 +12,7 @@ import { duplicateRowKeys, repeatedRowKeys } from './import-dup';
 import { buildImportSuggester } from './import-suggest';
 import { lastImportedDate } from './import-coverage';
 import { groupTitle } from './import-groups';
+import { aliasApplies, aliasSuggestion, findAlias } from './title-alias';
 import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
@@ -190,6 +191,21 @@ export class TaskStore {
   readonly mains = signal<Main[]>([]);
   readonly subs = signal<Sub[]>([]);
   readonly titleDefaults = signal<TitleDefault[]>([]);
+  /** Readable names for bank texts and phone numbers (display only). */
+  readonly titleAliases = signal<TitleAlias[]>([]);
+  /** The alias being created (original null) or changed. */
+  readonly aliasDialog = signal<{ original: string | null; match: string; name: string; error: string | null } | null>(null);
+  // One lookup per alias list, caching each title's name: rows ask for it on every render.
+  private readonly aliasLookup = computed(() => {
+    const list = this.titleAliases();
+    const cache = new Map<string, string | null>();
+    return (title: string): string | null => {
+      if (!list.length) return null;
+      let v = cache.get(title);
+      if (v === undefined) cache.set(title, v = findAlias(list, title)?.name ?? null);
+      return v;
+    };
+  });
   readonly bankAccounts = signal<BankAccount[]>([]);
   readonly savedQueries = signal<SavedQuery[]>([]);
 
@@ -310,7 +326,7 @@ export class TaskStore {
   readonly visibleTodos = computed(() => {
     const q = this.activeQuery();
     const list = q
-      ? this.todos().filter((t) => matchesQuery(t, q))
+      ? this.todos().filter((t) => matchesQuery(t, q, this.aliasOf(t.title)))
       : this.todos().filter((t) => matches(t, this.filter()));
     return sortTodos(list);
   });
@@ -370,7 +386,7 @@ export class TaskStore {
   // ---- loading ----
   async loadAll(): Promise<void> {
     await Promise.all([
-      this.refreshTodos(), this.refreshCategories(), this.refreshTitleDefaults(),
+      this.refreshTodos(), this.refreshCategories(), this.refreshTitleDefaults(), this.refreshTitleAliases(),
       this.refreshBankAccounts(), this.refreshSavedQueries(), this.refreshBudgets(),
     ]);
     if (this.selectedMain() === null) this.selectedMain.set(this.mains()[0]?.id ?? null);
@@ -389,6 +405,9 @@ export class TaskStore {
   }
   async refreshTitleDefaults(): Promise<void> {
     this.titleDefaults.set(await firstValueFrom(this.api.getTitleDefaults()));
+  }
+  async refreshTitleAliases(): Promise<void> {
+    this.titleAliases.set(await firstValueFrom(this.api.getTitleAliases()));
   }
   async refreshBankAccounts(): Promise<void> {
     this.bankAccounts.set(await firstValueFrom(this.api.getBankAccounts()));
@@ -1577,6 +1596,59 @@ export class TaskStore {
     return null;
   }
   /** Ask, then delete a saved category rule. Tasks already imported keep their categories. */
+  // ---- readable names (aliases) ----
+  /** The readable name for a bank text, or null. */
+  aliasOf(title: string): string | null {
+    return this.aliasLookup()(title);
+  }
+  /** How many saved tasks a text or phone number would name. */
+  aliasMatchCount(match: string): number {
+    if (!match.trim()) return 0;
+    const a = { match, name: '' };
+    return this.todos().filter((t) => aliasApplies(a, t.title)).length;
+  }
+  /**
+   * Open the name dialog: for a title, the alias that already names it, else a new one with the
+   * title's phone number (or text without purchase date) filled in; for an alias, that alias.
+   */
+  openAlias(from: { title?: string; alias?: TitleAlias } = {}): void {
+    const a = from.alias ?? (from.title ? findAlias(this.titleAliases(), from.title) : null);
+    this.aliasDialog.set(a
+      ? { original: a.match, match: a.match, name: a.name, error: null }
+      : { original: null, match: from.title ? aliasSuggestion(from.title) : '', name: '', error: null });
+  }
+  patchAlias(p: { match?: string; name?: string }): void {
+    const d = this.aliasDialog();
+    if (d) this.aliasDialog.set({ ...d, ...p, error: null });
+  }
+  async saveAlias(): Promise<void> {
+    const d = this.aliasDialog();
+    if (!d || !d.match.trim() || !d.name.trim()) return;
+    const norm = (s: string) => s.trim().toLowerCase();
+    if (norm(d.match) !== norm(d.original ?? '') && this.titleAliases().some((a) => a.match === norm(d.match))) {
+      this.aliasDialog.set({ ...d, error: this.t('alias.exists', { match: d.match.trim() }) });
+      return;
+    }
+    try {
+      await firstValueFrom(this.api.putTitleAlias(d.match, d.name));
+      if (d.original != null && norm(d.original) !== norm(d.match)) await firstValueFrom(this.api.deleteTitleAlias(d.original));
+      this.aliasDialog.set(null);
+      await this.refreshTitleAliases();
+    } catch {
+      this.aliasDialog.set({ ...d, error: this.t('alias.errorSave') });
+    }
+  }
+  /** Delete an alias; the toast can put it back. */
+  async deleteAlias(a: TitleAlias): Promise<void> {
+    await firstValueFrom(this.api.deleteTitleAlias(a.match));
+    if (this.aliasDialog()?.original === a.match) this.aliasDialog.set(null);
+    await this.refreshTitleAliases();
+    this.notify(this.t('alias.deleted', { name: a.name }), async () => {
+      await firstValueFrom(this.api.putTitleAlias(a.match, a.name));
+      await this.refreshTitleAliases();
+    });
+  }
+
   askDeleteTitleDefault(match: string, amount: number | null = null): void {
     this.ask({
       title: this.t('confirm.deleteRule.title'),
