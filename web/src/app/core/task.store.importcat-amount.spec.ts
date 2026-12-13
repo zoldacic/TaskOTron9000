@@ -61,3 +61,19 @@ describe('TaskStore import category limited to one amount', () => {
     expect(store.importCat()).toMatchObject({ remember: false, onlyAmount: false, amount: -109 });
   });
 });
+
+describe('TaskStore import category dialog opened for a group', () => {
+  it('starts with Apply to all on and the group text as the match', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ApiService, useValue: {
+        parseImport: () => of([{ key: 0, title: 'ICA/26-01-02', date: '2026-01-02', amount: -1, ok: true, catIds: [], mainId: null }]),
+        getTitleDefaults: () => of([]),
+      } }],
+    });
+    const store = TestBed.inject(TaskStore);
+    store.mains.set([{ id: 'mat', name: 'Mat' }]);
+    await store.parseImport();
+    store.openImportCat(0, { applyAll: true, match: 'ICA' });
+    expect(store.importCat()).toMatchObject({ applyAll: true, match: 'ICA', title: 'ICA/26-01-02' });
+  });
+});

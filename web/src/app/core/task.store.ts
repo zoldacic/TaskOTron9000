@@ -10,6 +10,7 @@ import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday,
 import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
 import { duplicateRowKeys, repeatedRowKeys } from './import-dup';
 import { buildImportSuggester } from './import-suggest';
+import { lastImportedDate } from './import-coverage';
 import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
@@ -255,6 +256,8 @@ export class TaskStore {
   // Keys of the preview rows a saved task already covers (same title, amount and date).
   readonly importDuplicates = computed(() => duplicateRowKeys(this.importRows() ?? [], this.todos()));
   /** Rows that repeat an earlier row of the same preview (e.g. two overlapping files loaded). */
+  /** The latest transaction already imported to the chosen bank account (null: none yet). */
+  readonly importedUpTo = computed(() => lastImportedDate(this.todos(), this.importAccountId()));
   readonly importRepeats = computed(() => repeatedRowKeys(this.importRows() ?? []));
   /** Selected rows a saved task already covers — importing them would create a second copy. */
   readonly importSelectedDuplicates = computed(() => {
@@ -1388,7 +1391,8 @@ export class TaskStore {
     });
   }
 
-  openImportCat(key: number): void {
+  /** Open the categories dialog for a row; a group opens it with "Apply to all" on and its text as the match. */
+  openImportCat(key: number, opts: { applyAll?: boolean; match?: string } = {}): void {
     const r = (this.importRows() ?? []).find((x) => x.key === key);
     if (!r) return;
     // Pre-select the remembered default that fills this row (longest text wins; one limited to
@@ -1397,9 +1401,9 @@ export class TaskStore {
     const rule = bestRule(this.titleDefaults(), r.title, r.amount);
     const remembered = rule ? this.rememberedMatch(r.title, rule.normalizedTitle) : null;
     this.importCat.set({
-      key, title: r.title, match: remembered ?? r.title,
+      key, title: r.title, match: opts.match ?? remembered ?? r.title,
       mainId: r.mainId || this.importMainId() || this.firstMainId(),
-      catIds: [...(r.catIds ?? [])], note: r.note ?? '', applyAll: false,
+      catIds: [...(r.catIds ?? [])], note: r.note ?? '', applyAll: opts.applyAll ?? false,
       remember: remembered !== null,
       amount: r.amount, onlyAmount: rule?.amount != null,
     });

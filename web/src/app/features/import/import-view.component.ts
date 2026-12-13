@@ -8,6 +8,8 @@ import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
 import { decodeBankFile, detectBankFileType, parseBankFile } from '../../core/bank-import';
 import { isPdf, isSebPdfText, parseSebPdfLines, pdfTextLines } from '../../core/bank-pdf';
+import { importGap, rowsCoverage } from '../../core/import-coverage';
+import { ImportGroupsComponent } from './import-groups.component';
 import { bestRule } from '../../core/title-rules';
 
 // Preview filter on whether a row already carries subcategories.
@@ -18,7 +20,7 @@ type DupFilter = 'any' | 'only' | 'none';
 @Component({
   selector: 'app-import-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, ImportGroupsComponent],
   template: `
     <div class="view">
       <header class="head">
@@ -66,6 +68,10 @@ type DupFilter = 'any' | 'only' | 'none';
                       (click)="store.addBankAccount()">{{ store.t('import.add') }}</button>
             </div>
             @if (store.bankAccountError(); as e) { <span class="file-error">{{ e }}</span> }
+            <span class="acct-hint">
+              @if (store.importedUpTo(); as up) { {{ store.t('import.importedUpTo', { date: up }) }} }
+              @else { {{ store.t('import.importedNothing') }} }
+            </span>
           </div>
           <div class="file-import">
             <span class="file-label">{{ store.t('import.importFile') }}</span>
@@ -86,6 +92,7 @@ type DupFilter = 'any' | 'only' | 'none';
             <span>{{ store.t('import.skipDuplicates') }}</span>
           </label>
           @if (parseInfo()) { <p class="parse-info" role="status">{{ parseInfo() }}</p> }
+          @if (gapInfo()) { <p class="gap-info" role="alert"><app-icon name="alert-triangle" [size]="13" /> {{ gapInfo() }}</p> }
           <p class="help">{{ store.t('import.help') }}</p>
         </section>
 
@@ -155,6 +162,10 @@ type DupFilter = 'any' | 'only' | 'none';
                           (click)="dupFilter.set(o.value)">{{ store.t(o.label) }}</button>
                 }
               </div>
+              <div class="seg filter-seg">
+                <button type="button" class="seg-opt" [class.active]="!grouped()" (click)="grouped.set(false)">{{ store.t('import.view.rows') }}</button>
+                <button type="button" class="seg-opt" [class.active]="grouped()" (click)="grouped.set(true)">{{ store.t('import.view.groups') }}</button>
+              </div>
               @if (dupCount() > 0 && dupFilter() !== 'none') {
                 <span class="tag tag-warn" [title]="store.t('import.duplicateHint')">
                   <app-icon name="alert-triangle" [size]="11" />
@@ -162,6 +173,11 @@ type DupFilter = 'any' | 'only' | 'none';
                 </span>
               }
             </div>
+            @if (grouped()) {
+              <div class="table">
+                <app-import-groups [rows]="filteredRows()" (showRows)="showGroupRows($event)" />
+              </div>
+            } @else {
             <div class="table">
               <div class="thead">
                 <input type="checkbox" class="sel-box" [title]="store.t('import.selectAll')"
@@ -236,6 +252,7 @@ type DupFilter = 'any' | 'only' | 'none';
                 </div>
               }
             </div>
+            }
             <div class="foot">
               <span class="ready">{{ store.t('import.rowsSelected', { selected: selectedCount(), ok: okCount() }) }}</span>
               <div class="foot-actions">
@@ -280,6 +297,7 @@ type DupFilter = 'any' | 'only' | 'none';
     .skip-dups { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; cursor: pointer; }
     .skip-dups input { accent-color: var(--color-accent); width: 16px; height: 16px; }
     .parse-info { margin: 10px 0 0; font-size: 13px; color: var(--color-income); }
+    .gap-info { margin: 8px 0 0; font-size: 13px; color: var(--color-amber); display: flex; gap: 6px; align-items: flex-start; }
     .help { color: var(--muted); font-size: 12px; margin-top: 12px; }
     .empty-box {
       border: 1px dashed var(--color-divider); padding: 40px 24px; text-align: center;
@@ -522,19 +540,34 @@ export class ImportViewComponent {
 
   readonly fileInfo = signal<string | null>(null);
   readonly parseInfo = signal<string | null>(null);
+  readonly gapInfo = signal<string | null>(null);
+  /** Preview as one line per text (merchant) instead of one per row. */
+  readonly grouped = signal(false);
+
+  /** A group's "Show rows": back to the rows, filtered to that text. */
+  showGroupRows(text: string): void {
+    this.titleFilter.set(text);
+    this.grouped.set(false);
+  }
   private readonly previewEl = viewChild<ElementRef<HTMLElement>>('preview');
   // Clearing the text box (Clear, or everything imported) drops the messages about it.
   private readonly clearInfo = effect(() => {
-    if (!this.store.importText().trim()) { this.fileInfo.set(null); this.parseInfo.set(null); }
+    if (!this.store.importText().trim()) { this.fileInfo.set(null); this.parseInfo.set(null); this.gapInfo.set(null); }
   });
 
   /** Parse, say what came of it, and bring the preview rows into view (they sit below on a phone). */
   async parse(): Promise<void> {
+    // Where the account stood before this file — read first, the parse doesn't change it.
+    const upTo = this.store.importedUpTo();
     const { rows, skipped } = await this.store.parseImport();
-    const t = (k: TranslationKey, p: Record<string, number>) => this.store.t(k, p);
-    this.parseInfo.set(rows === 0 && skipped > 0 ? t('import.allExist', { skipped })
+    const t = (k: TranslationKey, p: Record<string, number | string>) => this.store.t(k, p);
+    const cov = rowsCoverage(this.store.importRows() ?? []);
+    const span = cov ? ' ' + t('import.covers', { from: cov.from, to: cov.to }) : '';
+    this.parseInfo.set((rows === 0 && skipped > 0 ? t('import.allExist', { skipped })
       : skipped > 0 ? t('import.parsedSkipped', { count: rows, skipped })
-      : t('import.parsed', { count: rows }));
+      : t('import.parsed', { count: rows })) + span);
+    const gap = importGap(upTo, this.store.importRows() ?? []);
+    this.gapInfo.set(gap ? t('import.gap', { from: gap.from, to: gap.to, last: upTo! }) : null);
     if (rows > 0) setTimeout(() => this.previewEl()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
