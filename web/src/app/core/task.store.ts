@@ -260,6 +260,19 @@ export class TaskStore {
   // batch default main for imported tasks; last choice remembered across sessions (validated on load)
   readonly importMainId = signal<string | null>(readStoredImportMain());
   readonly importRows = signal<ImportRow[] | null>(null);
+  /** What the open preview was parsed from, so Parse can tell whether it would change anything. */
+  private readonly parsedFrom = signal<{ text: string; skip: boolean } | null>(null);
+  /**
+   * Would Parse do anything? Yes when there is text and no preview, or when the text (or the
+   * "leave out existing rows" choice) changed since the preview was made. Otherwise it would only
+   * rebuild the same preview and throw away the changes made to it.
+   */
+  readonly parseWouldChange = computed(() => {
+    if (!this.importText().trim()) return false;
+    if (this.importRows() === null) return true;
+    const p = this.parsedFrom();
+    return !p || p.text !== this.importText() || p.skip !== this.importSkipDuplicates();
+  });
   // Keys of the preview rows the user has picked to import; the rest are left in place to keep working on.
   readonly importSelected = signal<ReadonlySet<number>>(new Set());
   /** Parse leaves out rows a saved task already covers. Remembered across sessions. */
@@ -1188,7 +1201,9 @@ export class TaskStore {
    * rows a saved task covers are dropped. Returns how many rows were shown and how many left out.
    */
   async parseImport(): Promise<{ rows: number; skipped: number }> {
-    const rows = await firstValueFrom(this.api.parseImport(this.importText()));
+    const text = this.importText();
+    const rows = await firstValueFrom(this.api.parseImport(text));
+    this.parsedFrom.set({ text, skip: this.importSkipDuplicates() });
     // Each row needs a main. In order: a saved title default, a suggestion learned from earlier
     // transactions of the same merchant, else the batch default (which then follows the dropdown).
     const def = this.importMainId() ?? this.firstMainId();

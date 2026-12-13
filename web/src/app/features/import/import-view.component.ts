@@ -85,7 +85,9 @@ type DupFilter = 'any' | 'only' | 'none';
           <textarea class="input paste" placeholder="2026-07-15    ACME CORP PAYROLL    +4200.00"
                     [value]="store.importText()" (input)="store.importText.set(value($event))"></textarea>
           <div class="buttons">
-            <button class="btn btn-primary" [disabled]="!store.importText().trim()" (click)="parse()">{{ store.t('import.parseRows') }}</button>
+            <button class="btn btn-primary" [disabled]="!store.parseWouldChange()" [title]="parseHint()" (click)="parse()">
+              {{ store.t(store.importRows() && store.parseWouldChange() ? 'import.parseAgain' : 'import.parseRows') }}
+            </button>
             <button class="btn btn-secondary" (click)="store.loadSampleImport()">{{ store.t('import.loadSample') }}</button>
             <button class="btn btn-ghost" (click)="store.clearImport()">{{ store.t('import.clear') }}</button>
           </div>
@@ -571,6 +573,13 @@ export class ImportViewComponent {
   });
 
   /** Parse, say what came of it, and bring the preview rows into view (they sit below on a phone). */
+  /** Why Parse is off, or what parsing again does. */
+  parseHint(): string {
+    if (!this.store.importText().trim()) return this.store.t('import.parseHintEmpty');
+    if (!this.store.importRows()) return '';
+    return this.store.t(this.store.parseWouldChange() ? 'import.parseHintAgain' : 'import.parseHintSame');
+  }
+
   async parse(): Promise<void> {
     // Where the account stood before this file — read first, the parse doesn't change it.
     const upTo = this.store.importedUpTo();
@@ -588,8 +597,10 @@ export class ImportViewComponent {
 
   /** A file's rows went into the text box: say so, and parse straight away unless a preview is open. */
   private fileRead(name: string, count: number): void {
-    this.fileInfo.set(this.store.t('import.fileRead', { count, name }));
-    if (this.store.importRows() === null) void this.parse();
+    // With no preview open it is parsed right away; an open preview is kept until Parse again.
+    const open = this.store.importRows() !== null;
+    this.fileInfo.set(this.store.t(open ? 'import.fileReadAdded' : 'import.fileRead', { count, name }));
+    if (!open) void this.parse();
   }
 
   async onFile(e: Event): Promise<void> {
