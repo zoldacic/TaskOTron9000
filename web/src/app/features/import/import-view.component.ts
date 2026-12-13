@@ -260,6 +260,13 @@ type DupFilter = 'any' | 'only' | 'none';
             }
             <div class="foot">
               <span class="ready">{{ store.t('import.rowsSelected', { selected: selectedCount(), ok: okCount() }) }}</span>
+              @if (hiddenSelectedCount() > 0) {
+                <span class="hidden-sel">
+                  <app-icon name="alert-triangle" [size]="13" />
+                  {{ store.t(hiddenSelectedCount() === 1 ? 'import.hiddenSelectedOne' : 'import.hiddenSelected', { count: hiddenSelectedCount() }) }}
+                  <button type="button" class="link-btn" (click)="showAllRows()">{{ store.t('import.showAllRows') }}</button>
+                </span>
+              }
               <div class="foot-actions">
                 @if (acceptKeys().length) {
                   <button class="btn btn-ghost foot-accept" [title]="store.t('import.acceptHint')" (click)="acceptSuggestions()">
@@ -359,6 +366,8 @@ type DupFilter = 'any' | 'only' | 'none';
     .acct-need { flex-basis: 100%; text-align: right; font-size: 12px; color: var(--color-amber); }
     .foot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .foot-del:not(:disabled):hover { color: var(--color-danger); }
+    .hidden-sel { flex-basis: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--color-amber); }
+    .link-btn { background: none; border: 0; padding: 0; color: var(--color-accent-400); font: inherit; cursor: pointer; text-decoration: underline; }
     .ready { font-family: var(--font-mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
 
     /* ---- voice control ---- */
@@ -496,6 +505,22 @@ export class ImportViewComponent {
   });
 
   // Preview rows narrowed by the title text, the has/no-subcategory filter and the duplicate filter.
+  /**
+   * Selected rows the filters hide. Import and Delete act on the whole selection, so say when part
+   * of it is out of sight (e.g. "Import 1 selected" over a list showing no rows).
+   */
+  readonly hiddenSelectedCount = computed(() => {
+    const sel = this.store.importSelected();
+    const shown = new Set(this.filteredRows().map((r) => r.key));
+    return (this.store.importRows() ?? []).filter((r) => r.ok && sel.has(r.key) && !shown.has(r.key)).length;
+  });
+  /** Clear every filter so all rows, the selected ones included, are shown. */
+  showAllRows(): void {
+    this.titleFilter.set('');
+    this.subFilter.set('any');
+    this.dupFilter.set('any');
+  }
+
   readonly filteredRows = computed<ImportRow[]>(() => {
     const q = this.titleFilter().trim().toLowerCase();
     const sub = this.subFilter();
