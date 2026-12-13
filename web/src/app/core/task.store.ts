@@ -11,6 +11,7 @@ import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
 import { duplicateRowKeys, repeatedRowKeys } from './import-dup';
 import { buildImportSuggester } from './import-suggest';
 import { lastImportedDate } from './import-coverage';
+import { groupTitle } from './import-groups';
 import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
@@ -1589,6 +1590,49 @@ export class TaskStore {
       },
     });
   }
+  /**
+   * Accept the suggested categories of these preview rows: each row keeps them as if the user had
+   * set them, and they are remembered per text (without a card purchase's date suffix), so the
+   * next import fills them in as saved categories. A text whose rows got different suggestions is
+   * left alone. Returns how many texts were remembered; the toast can undo it.
+   */
+  async acceptSuggestions(keys: Iterable<number>): Promise<number> {
+    const want = new Set(keys);
+    const before = this.importRows() ?? [];
+    const rows = before.filter((r) => want.has(r.key) && r.origin === 'suggested' && r.mainId);
+    const byText = new Map<string, { mainId: string; catIds: string[]; ok: boolean }>();
+    const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+    for (const r of rows) {
+      const text = groupTitle(r.title).toLowerCase();
+      if (!text) continue;
+      const prev = byText.get(text);
+      if (!prev) byText.set(text, { mainId: r.mainId!, catIds: [...r.catIds], ok: true });
+      else if (prev.mainId !== r.mainId || !same(prev.catIds, r.catIds)) prev.ok = false;
+    }
+    const accepted = [...byText].filter(([, v]) => v.ok);
+    if (!accepted.length) return 0;
+    const texts = new Set(accepted.map(([t]) => t));
+    const changed = new Map(rows.filter((r) => texts.has(groupTitle(r.title).toLowerCase())).map((r) => [r.key, r]));
+    this.importRows.set(before.map((r) => changed.has(r.key)
+      ? { ...r, origin: 'saved', mainFromBatch: false, suggestion: undefined } : r));
+    // A rule for the same text (any amount) is replaced; undo puts it back.
+    const replaced = new Map(accepted.map(([t]) =>
+      [t, this.titleDefaults().find((d) => ruleKey(d) === ruleKey({ normalizedTitle: t, amount: null }))]));
+    for (const [t, v] of accepted) await firstValueFrom(this.api.putTitleDefault(t, v.catIds, v.mainId));
+    await this.refreshTitleDefaults();
+    const n = accepted.length;
+    this.notify(this.t(n === 1 ? 'import.acceptedOne' : 'import.accepted', { count: n }), async () => {
+      for (const [t] of accepted) {
+        const old = replaced.get(t);
+        if (old) await firstValueFrom(this.api.putTitleDefault(t, old.catIds, old.mainId));
+        else await firstValueFrom(this.api.deleteTitleDefault(t));
+      }
+      await this.refreshTitleDefaults();
+      this.importRows.update((cur) => cur && cur.map((r) => changed.get(r.key) ?? r));
+    });
+    return n;
+  }
+
   async rememberImportDefault(title: string, mainId: string, catIds: string[]): Promise<void> {
     const match = title.trim().toLowerCase();
     if (!match) return;

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParameterCodec, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE } from './api-base';
 import {
@@ -7,6 +7,15 @@ import {
   BudgetSummary, BudgetWrite, Categories, ImportCommitRow, ImportRow, Main,
   Report, SavedQuery, Sub, TaskQuery, TitleDefault, Todo, TodoWrite,
 } from '../models';
+
+/**
+ * Encodes query values completely. Angular's default codec leaves ; , / = and others as they are,
+ * and the server splits the query on ";", so a rule text containing one never arrived whole.
+ */
+const STRICT: HttpParameterCodec = {
+  encodeKey: encodeURIComponent, encodeValue: encodeURIComponent,
+  decodeKey: decodeURIComponent, decodeValue: decodeURIComponent,
+};
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -134,8 +143,8 @@ export class ApiService {
     return this.http.put<TitleDefault>(`${this.base}/api/title-defaults`, { match, catIds, mainId, amount });
   }
   deleteTitleDefault(match: string, amount: number | null = null): Observable<void> {
-    const params: Record<string, string> = { match };
-    if (amount != null) params['amount'] = amount.toFixed(2);
+    let params = new HttpParams({ encoder: STRICT }).set('match', match);
+    if (amount != null) params = params.set('amount', amount.toFixed(2));
     return this.http.delete<void>(`${this.base}/api/title-defaults`, { params });
   }
 

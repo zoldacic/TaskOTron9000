@@ -256,6 +256,11 @@ type DupFilter = 'any' | 'only' | 'none';
             <div class="foot">
               <span class="ready">{{ store.t('import.rowsSelected', { selected: selectedCount(), ok: okCount() }) }}</span>
               <div class="foot-actions">
+                @if (acceptKeys().length) {
+                  <button class="btn btn-ghost foot-accept" [title]="store.t('import.acceptHint')" (click)="acceptSuggestions()">
+                    <app-icon name="sparkles" [size]="14" /> {{ store.t('import.accept', { count: acceptKeys().length }) }}
+                  </button>
+                }
                 <button class="btn btn-ghost foot-del" [disabled]="selectedCount() === 0"
                         [title]="store.t('import.deleteSelectedHint')" (click)="deleteSelected()">
                   <app-icon name="trash" [size]="14" /> {{ store.t('import.deleteSelected') }}
@@ -645,6 +650,17 @@ export class ImportViewComponent {
 
   // Drops the whole selection — including rows the filters currently hide — the same set
   // "Import selected" would act on. Asks first: a big selection is easy to wipe by mistake.
+  // "Accept suggestions" acts on the selected suggested rows, or on all of them when none is selected.
+  acceptKeys = computed(() => {
+    const sugg = (this.store.importRows() ?? []).filter((r) => r.origin === 'suggested');
+    const sel = this.store.importSelected();
+    const picked = sugg.filter((r) => sel.has(r.key));
+    return (picked.length ? picked : sugg).map((r) => r.key);
+  });
+  acceptSuggestions(): void {
+    void this.store.acceptSuggestions(this.acceptKeys());
+  }
+
   deleteSelected(): void {
     this.store.confirmRemoveImportRows(this.store.importSelected());
   }
