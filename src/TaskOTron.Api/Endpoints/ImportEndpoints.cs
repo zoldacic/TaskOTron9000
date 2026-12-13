@@ -42,6 +42,10 @@ public static class ImportEndpoints
             var wantedIds = rows.SelectMany(r => r.CatIds ?? []).Distinct().ToList();
             var subs = await db.Subs.Where(s => wantedIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id);
 
+            // Every imported transaction belongs to a bank account.
+            if (rows.Any(r => string.IsNullOrEmpty(r.BankAccountId)))
+                return Results.BadRequest("A bank account is required for imported transactions.");
+
             // Validate any referenced bank accounts.
             var wantedAccounts = rows.Select(r => r.BankAccountId)
                 .Where(id => !string.IsNullOrEmpty(id)).Distinct().ToList();

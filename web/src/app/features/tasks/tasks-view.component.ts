@@ -79,6 +79,13 @@ import { QueryPanelComponent } from './query-panel.component';
           </button>
           <span class="selcount">{{ store.t('tasks.selectedCount', { count: store.selectedCount() }) }}</span>
           <span class="spacer"></span>
+          @if (store.bankAccounts().length) {
+            <select class="input sel-acct" [disabled]="store.selectedCount() === 0" [title]="store.t('tasks.setAccountHint')"
+                    (change)="setAccount($event)">
+              <option value="" selected>{{ store.t('tasks.setAccount') }}</option>
+              @for (a of store.bankAccounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+            </select>
+          }
           <button class="btn btn-danger" [disabled]="store.selectedCount() === 0" (click)="store.askRemoveSelected()">
             <app-icon name="trash" [size]="14" /> {{ store.t('tasks.delete') }}
           </button>
@@ -134,6 +141,7 @@ import { QueryPanelComponent } from './query-panel.component';
       border: 1px solid var(--color-accent); background: var(--accent-fill);
     }
     .selbar .spacer { flex: 1; }
+    .sel-acct { width: auto; max-width: 220px; }
     .selcount { font-family: var(--font-mono); font-size: 12px; color: var(--muted-strong); }
     .scroll {
       flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px 24px;
@@ -175,6 +183,12 @@ export class TasksViewComponent {
   fmt = fmtMoney;
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }
+  setAccount(e: Event): void {
+    const sel = e.target as HTMLSelectElement;
+    const id = sel.value;
+    sel.value = ''; // back to the "Set bank account…" prompt
+    if (id) void this.store.setSelectedAccount(id);
+  }
 
   // Money summary for query results — null when no query is active or nothing matched has an
   // amount, so the strip stays hidden for purely non-monetary result sets.

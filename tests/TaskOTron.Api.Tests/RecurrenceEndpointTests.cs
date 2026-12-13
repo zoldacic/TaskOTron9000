@@ -65,6 +65,12 @@ public class RecurrenceEndpointTests : IDisposable
         };
     }
 
+    private async Task<string> AnyAccount()
+    {
+        var res = await _http.PostAsJsonAsync("/api/bank-accounts", new BankAccountWriteDto("Test account"), Json);
+        return (await res.Content.ReadFromJsonAsync<BankAccountDto>(Json))!.Id;
+    }
+
     private async Task<string> AnyMain()
     {
         var cats = await _http.GetFromJsonAsync<JsonElement>("/api/categories");
@@ -139,7 +145,7 @@ public class RecurrenceEndpointTests : IDisposable
     public async Task A_bank_transaction_never_repeats()
     {
         var res = await _http.PostAsJsonAsync("/api/todos",
-            new TodoWriteDto("RECURRING TEST BILL", "2030-01-25", -399m, DateKind.Transaction, await AnyMain(), Recurrence: Recurrence.Monthly), Json);
+            new TodoWriteDto("RECURRING TEST BILL", "2030-01-25", -399m, DateKind.Transaction, await AnyMain(), BankAccountId: await AnyAccount(), Recurrence: Recurrence.Monthly), Json);
         var t = await res.Content.ReadFromJsonAsync<TodoDto>(Json);
         Assert.Equal(Recurrence.None, t!.Recurrence);
     }

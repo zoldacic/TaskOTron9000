@@ -35,6 +35,8 @@ public static class TodoEndpoints
                 return Results.BadRequest($"Unknown main category '{dto.MainId}'.");
             if (!await BankAccountValid(db, dto.BankAccountId))
                 return Results.BadRequest($"Unknown bank account '{dto.BankAccountId}'.");
+            if (dto.DateKind == DateKind.Transaction && string.IsNullOrEmpty(dto.BankAccountId))
+                return Results.BadRequest("A bank account is required for a transaction.");
 
             var t = new Todo
             {
@@ -68,6 +70,8 @@ public static class TodoEndpoints
                 return Results.BadRequest($"Unknown main category '{dto.MainId}'.");
             if (!await BankAccountValid(db, dto.BankAccountId))
                 return Results.BadRequest($"Unknown bank account '{dto.BankAccountId}'.");
+            if (dto.DateKind == DateKind.Transaction && string.IsNullOrEmpty(dto.BankAccountId))
+                return Results.BadRequest("A bank account is required for a transaction.");
 
             t.Title = title;
             t.Due = Mapping.ParseDate(dto.Due);
@@ -159,6 +163,21 @@ public static class TodoEndpoints
             }
             await db.SaveChangesAsync();
             return Results.Ok(new { restored });
+        });
+
+        // Set the bank account of the given tasks (e.g. transactions imported without one). A null
+        // account is accepted only so that undo can put back what was there before.
+        g.MapPost("/bulk-account", async (BulkAccountDto dto, AppDbContext db) =>
+        {
+            var ids = dto.Ids?.Distinct().ToList() ?? [];
+            if (ids.Count == 0) return Results.Ok(new { updated = 0 });
+            var account = string.IsNullOrEmpty(dto.BankAccountId) ? null : dto.BankAccountId;
+            if (!await BankAccountValid(db, account))
+                return Results.BadRequest($"Unknown bank account '{account}'.");
+            var todos = await db.Todos.Where(t => ids.Contains(t.Id)).ToListAsync();
+            foreach (var t in todos) t.BankAccountId = account;
+            await db.SaveChangesAsync();
+            return Results.Ok(new { updated = todos.Count });
         });
 
         // Apply a main category (+ optional subs) to the given tasks by id. The caller decides the

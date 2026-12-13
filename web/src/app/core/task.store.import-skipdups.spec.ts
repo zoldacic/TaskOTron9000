@@ -42,7 +42,15 @@ describe('TaskStore import: leave out existing rows', () => {
     expect(localStorage.getItem('tot.importSkipDups')).toBe('1');
   });
 
+  it('does not import without a bank account', async () => {
+    await store.parseImport();
+    store.setImportSelected([0, 1], true);
+    expect(await store.commitImport()).toBe(false);
+    expect(store.importRows()!.length).toBeGreaterThan(0);
+  });
+
   it('says how many tasks were imported', async () => {
+    store.importAccountId.set('b1');
     await store.parseImport();
     store.setImportSelected([0, 1], true);
     await store.commitImport();

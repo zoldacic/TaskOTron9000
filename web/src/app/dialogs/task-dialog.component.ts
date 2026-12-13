@@ -88,15 +88,18 @@ import { fmtMoney } from '../core/money-util';
 
             @if (store.bankAccounts().length) {
               <label class="field mt">
-                <span class="kicker">{{ store.t('dialog.task.bankAccount') }} <span class="hint">{{ store.t('dialog.task.optional') }}</span></span>
-                <select class="input acct" [value]="d.bankAccountId ?? ''"
+                <span class="kicker">{{ store.t('dialog.task.bankAccount') }}</span>
+                <select class="input acct" [class.missing]="!d.bankAccountId" [value]="d.bankAccountId ?? ''"
                         (change)="patch({ bankAccountId: selectAccount($event) })">
-                  <option value="">{{ store.t('dialog.task.none') }}</option>
+                  <option value="" disabled>{{ store.t('dialog.task.chooseAccount') }}</option>
                   @for (a of store.bankAccounts(); track a.id) {
                     <option [value]="a.id">{{ a.name }}</option>
                   }
                 </select>
+                @if (!d.bankAccountId) { <span class="acct-need">{{ store.t('dialog.task.accountRequired') }}</span> }
               </label>
+            } @else {
+              <p class="acct-need mt">{{ store.t('dialog.task.noAccounts') }}</p>
             }
           }
 
@@ -183,7 +186,7 @@ import { fmtMoney } from '../core/money-util';
             }
             <span class="spacer"></span>
             <button class="btn btn-secondary" (click)="close()">{{ store.t('dialog.task.cancel') }}</button>
-            <button class="btn btn-primary" [disabled]="!d.title.trim()" (click)="store.saveTask()">{{ store.t('dialog.task.save') }}</button>
+            <button class="btn btn-primary" [disabled]="!d.title.trim() || (d.dateKind === 'transaction' && !d.bankAccountId)" (click)="store.saveTask()">{{ store.t('dialog.task.save') }}</button>
           </div>
         </div>
       </div>
@@ -236,6 +239,8 @@ import { fmtMoney } from '../core/money-util';
     .sub-check { margin: 8px 0 0 24px; }
     .match-picker { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 24px; }
     .match-hint { font-size: 12px; color: var(--muted-strong); }
+    .acct.missing { border-color: var(--color-amber); }
+    .acct-need { display: block; margin-top: 6px; font-size: 12px; color: var(--color-amber); }
     .alias-line { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--muted); }
     .link-btn { background: none; border: 0; padding: 0; color: var(--color-accent-400); font: inherit; cursor: pointer; text-decoration: underline; }
     .match-title {

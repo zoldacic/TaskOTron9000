@@ -46,6 +46,9 @@ export class ApiService {
     return this.http.post<{ restored: number }>(`${this.base}/api/todos/restore`, todos);
   }
   // Apply a main category (+ optional subs) to the given tasks by id.
+  bulkSetAccount(ids: number[], bankAccountId: string | null): Observable<{ updated: number }> {
+    return this.http.post<{ updated: number }>(`${this.base}/api/todos/bulk-account`, { ids, bankAccountId });
+  }
   bulkCategorizeTodos(ids: number[], mainId: string, catIds: string[]): Observable<{ updated: number }> {
     return this.http.post<{ updated: number }>(`${this.base}/api/todos/bulk-categorize`, { ids, mainId, catIds });
   }

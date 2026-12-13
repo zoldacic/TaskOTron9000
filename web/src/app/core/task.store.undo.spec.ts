@@ -69,6 +69,7 @@ describe('TaskStore undo', () => {
 
   it('undoing an import deletes the new tasks and restores the preview', async () => {
     store.importText.set('the file');
+    store.importAccountId.set('b1');
     await store.parseImport();
     store.setImportSelected([0, 1, 2], true);
     await store.commitImport();

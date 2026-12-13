@@ -32,6 +32,7 @@ public record BulkDeleteDto(List<int> Ids);
 
 // Apply one main category (+ optional subs) to the given tasks by id. The caller scopes the
 // set (e.g. tasks in the current query whose title matches), so the endpoint just applies it.
+public record BulkAccountDto(List<int> Ids, string? BankAccountId = null);
 public record BulkCategorizeDto(List<int> Ids, string? MainId = null, List<string>? CatIds = null);
 
 // ---- Categories ----

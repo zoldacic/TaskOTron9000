@@ -47,9 +47,9 @@ type DupFilter = 'any' | 'only' | 'none';
           <div class="acct-field">
             <span class="acct-label">{{ store.t('import.bankAccount') }}</span>
             <div class="acct-row">
-              <select class="input acct-select" [value]="store.importAccountId() ?? ''"
+              <select class="input acct-select" [class.missing]="!store.importAccountId()" [value]="store.importAccountId() ?? ''"
                       (change)="store.importAccountId.set(selectAccount($event))">
-                <option value="">{{ store.t('import.none') }}</option>
+                <option value="" disabled>{{ store.t('import.chooseAccount') }}</option>
                 @for (a of store.bankAccounts(); track a.id) {
                   <option [value]="a.id">{{ a.name }}</option>
                 }
@@ -272,8 +272,13 @@ type DupFilter = 'any' | 'only' | 'none';
                         [title]="store.t('import.clearPreviewHint')" (click)="store.clearImportPreview()">
                   <app-icon name="x" [size]="14" /> {{ store.t('import.clearPreview') }}
                 </button>
-                <button class="btn btn-primary" [disabled]="selectedCount() === 0" (click)="commit()">{{ store.t('import.importSelected', { count: selectedCount() }) }}</button>
+                <button class="btn btn-primary" [disabled]="selectedCount() === 0 || !store.importAccountId()"
+                        [title]="store.importAccountId() ? '' : store.t('import.accountRequired')"
+                        (click)="commit()">{{ store.t('import.importSelected', { count: selectedCount() }) }}</button>
               </div>
+              @if (!store.importAccountId()) {
+                <span class="acct-need">{{ store.t('import.accountRequired') }}</span>
+              }
             </div>
           }
         </section>
@@ -348,6 +353,8 @@ type DupFilter = 'any' | 'only' | 'none';
     .saved { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--color-accent); }
     /* The action group wraps to its own line rather than squeezing the count onto two. */
     .foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .acct-select.missing { border-color: var(--color-amber); }
+    .acct-need { flex-basis: 100%; text-align: right; font-size: 12px; color: var(--color-amber); }
     .foot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .foot-del:not(:disabled):hover { color: var(--color-danger); }
     .ready { font-family: var(--font-mono); font-size: 13px; color: var(--muted); white-space: nowrap; }

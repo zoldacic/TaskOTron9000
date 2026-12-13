@@ -411,6 +411,30 @@ export class TaskStore {
   }
   async refreshBankAccounts(): Promise<void> {
     this.bankAccounts.set(await firstValueFrom(this.api.getBankAccounts()));
+    // A transaction must have an account: with only one, the import starts with it chosen.
+    const accts = this.bankAccounts();
+    if (this.importAccountId() === null && accts.length === 1) this.importAccountId.set(accts[0].id);
+  }
+  /** The account a new transaction starts with: the only one there is, else none (the user picks). */
+  private defaultAccountId(): string | null {
+    const accts = this.bankAccounts();
+    return accts.length === 1 ? accts[0].id : null;
+  }
+  /** Set the bank account of the selected tasks; the toast can put back what they had. */
+  async setSelectedAccount(bankAccountId: string): Promise<void> {
+    const ids = [...this.selectedIds()];
+    if (!ids.length) return;
+    const before = new Map<string | null, number[]>();
+    for (const t of this.todos().filter((x) => ids.includes(x.id))) {
+      before.set(t.bankAccountId, [...(before.get(t.bankAccountId) ?? []), t.id]);
+    }
+    await firstValueFrom(this.api.bulkSetAccount(ids, bankAccountId));
+    await Promise.all([this.refreshTodos(), this.refreshBankAccounts()]);
+    const name = this.accountName(bankAccountId) ?? '';
+    this.notify(this.t(ids.length === 1 ? 'tasks.accountSetOne' : 'tasks.accountSet', { count: ids.length, name }), async () => {
+      for (const [acct, tids] of before) await firstValueFrom(this.api.bulkSetAccount(tids, acct));
+      await Promise.all([this.refreshTodos(), this.refreshBankAccounts()]);
+    });
   }
   async refreshSavedQueries(): Promise<void> {
     this.savedQueries.set(await firstValueFrom(this.api.getSavedQueries()));
@@ -831,7 +855,8 @@ export class TaskStore {
     this.taskDialog.set({
       id, title: t.title, due: t.due, mainId: t.mainId || this.firstMainId(), catIds: [...t.catIds],
       amountStr: t.amount == null ? '' : String(t.amount), dateKind: t.dateKind ?? 'due',
-      bankAccountId: t.bankAccountId, note: t.note ?? '', recurrence: t.recurrence ?? 'none',
+      bankAccountId: t.bankAccountId ?? (t.dateKind === 'transaction' ? this.defaultAccountId() : null),
+      note: t.note ?? '', recurrence: t.recurrence ?? 'none',
       applyAll: false, match: t.title.trim(), onlyAmount: false,
     });
   }
@@ -848,7 +873,11 @@ export class TaskStore {
   }
   updateDialog(patch: Partial<TaskDraft>): void {
     const d = this.taskDialog();
-    if (d) this.taskDialog.set({ ...d, ...patch });
+    if (!d) return;
+    const next = { ...d, ...patch };
+    // Turning a task into a transaction gives it the only account there is (one is required).
+    if (patch.dateKind === 'transaction' && next.bankAccountId == null) next.bankAccountId = this.defaultAccountId();
+    this.taskDialog.set(next);
   }
   /** Select the required single main category (radio behaviour). */
   setDraftMain(mainId: string): void {
@@ -1276,6 +1305,7 @@ export class TaskStore {
     const rows = all.filter((r) => r.ok && sel.has(r.key));
     if (!rows.length) return false;
     const bankAccountId = this.importAccountId();
+    if (!bankAccountId) return false; // required: the view keeps Import disabled until one is chosen
     const fallback = this.importMainId() ?? this.firstMainId();
     const body: ImportCommitRow[] = rows.map((r) => ({
       title: r.title, date: r.date, amount: r.amount,
