@@ -1164,6 +1164,17 @@ export class TaskStore {
     });
   }
   /** Ask before importing a selection that includes rows a saved task already covers. */
+  /** Ask before dropping the given preview rows ("Delete selected"). */
+  confirmRemoveImportRows(keys: Iterable<number>): void {
+    const list = [...keys];
+    if (!list.length) return;
+    this.ask({
+      title: this.t(list.length === 1 ? 'confirm.deleteImportRows.titleOne' : 'confirm.deleteImportRows.title', { count: list.length }),
+      message: this.t('confirm.deleteImportRows.message'),
+      confirmLabel: this.t('confirm.deleteImportRows.confirm'),
+      run: () => this.removeImportRows(list),
+    });
+  }
   confirmImportDuplicates(count: number, run: () => void | Promise<void>): void {
     this.ask({
       title: this.t('confirm.importDuplicates.title'),

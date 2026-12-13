@@ -149,7 +149,7 @@ type DupFilter = 'any' | 'only' | 'none';
                           (click)="dupFilter.set(o.value)">{{ store.t(o.label) }}</button>
                 }
               </div>
-              @if (dupCount() > 0) {
+              @if (dupCount() > 0 && dupFilter() !== 'none') {
                 <span class="tag tag-warn" [title]="store.t('import.duplicateHint')">
                   <app-icon name="alert-triangle" [size]="11" />
                   {{ store.t('import.duplicateCount', { count: dupCount() }) }}
@@ -572,9 +572,9 @@ export class ImportViewComponent {
     (this.store.importRows() ?? []).filter((r) => r.ok && this.store.importSelected().has(r.key)).length);
 
   // Drops the whole selection — including rows the filters currently hide — the same set
-  // "Import selected" would act on. Nothing is saved yet, so no confirmation is needed.
+  // "Import selected" would act on. Asks first: a big selection is easy to wipe by mistake.
   deleteSelected(): void {
-    this.store.removeImportRows(this.store.importSelected());
+    this.store.confirmRemoveImportRows(this.store.importSelected());
   }
 
   // Importable rows currently shown under the filters — what select-all acts on. Rows a saved
