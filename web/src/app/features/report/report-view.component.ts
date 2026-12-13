@@ -4,10 +4,11 @@ import { fmtMoney } from '../../core/money-util';
 import { ReportBucket, ReportCategory } from '../../models';
 import { UNCATEGORIZED } from '../../core/report-drill';
 import { IconComponent } from '../../shared/icon.component';
+import { DateInputComponent } from '../../shared/date-input.component';
 
 @Component({
   selector: 'app-report-view',
-  imports: [IconComponent],
+  imports: [IconComponent, DateInputComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="view om-scroll">
@@ -27,11 +28,9 @@ import { IconComponent } from '../../shared/icon.component';
       <section class="block rule-2">
         <div class="range">
           <label class="field"><span class="kicker">{{ store.t('report.from') }}</span>
-            <input class="input date" type="date" [value]="store.repStart()"
-                   (change)="store.setRange(value($event), store.repEnd())"></label>
+            <app-date-input [value]="store.repStart()" (valueChange)="store.setRange($event ?? '', store.repEnd())" /></label>
           <label class="field"><span class="kicker">{{ store.t('report.to') }}</span>
-            <input class="input date" type="date" [value]="store.repEnd()"
-                   (change)="store.setRange(store.repStart(), value($event))"></label>
+            <app-date-input [value]="store.repEnd()" (valueChange)="store.setRange(store.repStart(), $event ?? '')" /></label>
           <div class="quick">
             <button class="btn" (click)="store.quickRange('month')">{{ store.t('report.thisMonth') }}</button>
             <button class="btn" (click)="store.quickRange('last30')">{{ store.t('report.last30') }}</button>

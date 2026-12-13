@@ -4,11 +4,12 @@ import { QueryAmountKind, QueryDateKind } from '../../models';
 import { NO_ACCOUNT } from '../../core/task-query';
 import { TranslationKey } from '../../core/i18n/en';
 import { IconComponent } from '../../shared/icon.component';
+import { DateInputComponent } from '../../shared/date-input.component';
 
 @Component({
   selector: 'app-query-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, DateInputComponent],
   template: `
     <div class="panel rule-2 om-scroll">
       <!-- categories -->
@@ -29,13 +30,11 @@ import { IconComponent } from '../../shared/icon.component';
         <!-- due date range -->
         <label class="field">
           <span class="kicker">{{ store.t('query.dueFrom') }}</span>
-          <input class="input date" type="date" [value]="q().dueFrom ?? ''"
-                 (input)="store.patchQuery({ dueFrom: value($event) || null })">
+          <app-date-input [value]="q().dueFrom ?? null" (valueChange)="store.patchQuery({ dueFrom: $event })" />
         </label>
         <label class="field">
           <span class="kicker">{{ store.t('query.dueTo') }}</span>
-          <input class="input date" type="date" [value]="q().dueTo ?? ''"
-                 (input)="store.patchQuery({ dueTo: value($event) || null })">
+          <app-date-input [value]="q().dueTo ?? null" (valueChange)="store.patchQuery({ dueTo: $event })" />
         </label>
 
         <!-- task type -->

@@ -1,4 +1,4 @@
-import { addDays, diffDays, dueLabel, dueTone, startOfToday, toISO } from './date-util';
+import { addDays, diffDays, dueLabel, dueTone, parseTypedDate, startOfToday, toISO } from './date-util';
 
 const iso = (offset: number) => toISO(addDays(startOfToday(), offset));
 
@@ -23,5 +23,20 @@ describe('date-util', () => {
     expect(dueTone(iso(0), false)).toBe('today');
     expect(dueTone(iso(5), false)).toBe('muted');
     expect(dueTone(iso(-1), true)).toBe('muted'); // done overrides
+  });
+});
+
+describe('parseTypedDate', () => {
+  it('reads ISO and common variants', () => {
+    expect(parseTypedDate('2026-12-13')).toBe('2026-12-13');
+    expect(parseTypedDate(' 2026-1-5 ')).toBe('2026-01-05');
+    expect(parseTypedDate('20261213')).toBe('2026-12-13');
+    expect(parseTypedDate('2026/12/13')).toBe('2026-12-13');
+  });
+  it('rejects text and impossible dates', () => {
+    expect(parseTypedDate('')).toBeNull();
+    expect(parseTypedDate('13/12/2026')).toBeNull();
+    expect(parseTypedDate('2026-02-30')).toBeNull();
+    expect(parseTypedDate('2026-13-01')).toBeNull();
   });
 });

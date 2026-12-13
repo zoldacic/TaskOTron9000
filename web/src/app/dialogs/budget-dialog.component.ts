@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TaskStore } from '../core/task.store';
+import { DateInputComponent } from '../shared/date-input.component';
 
 @Component({
   selector: 'app-budget-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DateInputComponent],
   template: `
     @if (store.budgetDialog(); as d) {
       <div class="dialog-backdrop" (click)="close()">
@@ -21,11 +23,11 @@ import { TaskStore } from '../core/task.store';
           <div class="range mt">
             <label class="field">
               <span class="kicker">{{ store.t('dialog.budget.from') }}</span>
-              <input class="input date" type="date" [value]="d.from" (input)="patch({ from: value($event) })">
+              <app-date-input [value]="d.from" (valueChange)="patch({ from: $event ?? '' })" />
             </label>
             <label class="field">
               <span class="kicker">{{ store.t('dialog.budget.to') }}</span>
-              <input class="input date" type="date" [value]="d.to" (input)="patch({ to: value($event) })">
+              <app-date-input [value]="d.to" (valueChange)="patch({ to: $event ?? '' })" />
             </label>
           </div>
           <p class="hint">{{ store.t('dialog.budget.rangeHint') }}</p>

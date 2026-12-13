@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { TaskStore } from '../core/task.store';
 import { IconComponent } from '../shared/icon.component';
 import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
+import { DateInputComponent } from '../shared/date-input.component';
 import { toISO, addDays, startOfToday, dueLabel } from '../core/date-util';
 import { RECURRENCES } from '../models';
 import { fmtMoney } from '../core/money-util';
@@ -9,7 +10,7 @@ import { fmtMoney } from '../core/money-util';
 @Component({
   selector: 'app-task-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, NoteCalcButtonComponent],
+  imports: [IconComponent, NoteCalcButtonComponent, DateInputComponent],
   template: `
     @if (store.taskDialog(); as d) {
       <div class="dialog-backdrop" (click)="close()">
@@ -47,8 +48,7 @@ import { fmtMoney } from '../core/money-util';
               </div>
             }
             <div class="date-row">
-              <input class="input date" type="date" [value]="d.due ?? ''"
-                     (input)="patch({ due: value($event) || null })">
+              <app-date-input [value]="d.due" (valueChange)="patch({ due: $event })" />
               <span class="human">{{ humanDate() }}</span>
             </div>
           </div>
@@ -104,14 +104,31 @@ import { fmtMoney } from '../core/money-util';
           <!-- optional subcategories; may belong to any main -->
           <div class="field mt">
             <span class="kicker">{{ store.t('dialog.task.subcategories') }} <span class="hint">{{ store.t('dialog.task.optional') }}</span></span>
-            <div class="chips">
+            <!-- the chosen category's own subcategories first, ready to pick -->
+            @if (store.subsOf(d.mainId).length) {
+              <div class="chips">
+                @for (s of store.subsOf(d.mainId); track s.id) {
+                  <button class="chip" [class.on]="d.catIds.includes(s.id)" (click)="store.toggleDraftCat(s.id)">{{ s.name }}</button>
+                }
+              </div>
+            } @else {
+              <span class="subs-none">{{ store.t('dialog.task.subsNone', { main: mainName(d.mainId) }) }}</span>
+            }
+            <!-- other categories' subcategories, opened one at a time -->
+            <span class="subs-other">{{ store.t('dialog.task.subsOther') }}</span>
+            <div class="other-mains">
               @for (m of store.mains(); track m.id) {
-                <button class="chip main" [class.on]="store.isMainExpanded(m.id)"
-                        (click)="store.toggleMainExpand(m.id)">{{ m.name }}</button>
+                @if (m.id !== d.mainId) {
+                  <button class="other-main" [class.on]="store.isMainExpanded(m.id)"
+                          [attr.aria-expanded]="store.isMainExpanded(m.id)"
+                          (click)="store.toggleMainExpand(m.id)">
+                    <app-icon [name]="store.isMainExpanded(m.id) ? 'chevron-down' : 'chevron-right'" [size]="12" />{{ m.name }}
+                  </button>
+                }
               }
             </div>
             @for (m of store.mains(); track m.id) {
-              @if (store.isMainExpanded(m.id)) {
+              @if (m.id !== d.mainId && store.isMainExpanded(m.id)) {
                 <div class="cat-main">{{ m.name }}</div>
                 <div class="chips">
                   @for (s of store.subsOf(m.id); track s.id) {
@@ -178,6 +195,14 @@ import { fmtMoney } from '../core/money-util';
     .preset { padding: 6px 12px; font-size: 12px; }
     .preset.on { border-color: var(--color-accent); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
     .preset.ghost { color: var(--muted); }
+    .subs-none { display: block; font-size: 12px; color: var(--muted); }
+    .subs-other { display: block; font-size: 12px; color: var(--muted-strong); margin: 12px 0 6px; }
+    .other-mains { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+    .other-main {
+      display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 4px 0;
+      font: inherit; font-size: 12px; color: var(--muted-strong); cursor: pointer;
+    }
+    .other-main:hover, .other-main.on { color: var(--color-accent); }
     .date-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
     .date { max-width: 200px; font-family: var(--font-mono); }
     .acct { max-width: 240px; }
@@ -221,6 +246,8 @@ export class TaskDialogComponent {
       { labelKey: 'date.preset.nextWeek' as const, iso: toISO(addDays(now, 7)) },
     ];
   });
+
+  mainName(id: string): string { return this.store.mains().find((m) => m.id === id)?.name ?? ''; }
 
   humanDate(): string {
     const due = this.store.taskDialog()?.due;
