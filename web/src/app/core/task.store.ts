@@ -253,7 +253,6 @@ export class TaskStore {
    * optionally with an Undo button that reverses what was just done.
    */
   readonly flash = signal<{ text: string; undo?: () => Promise<void> | void } | null>(null);
-  private flashTimer: ReturnType<typeof setTimeout> | null = null;
   // Keys of the preview rows a saved task already covers (same title, amount and date).
   readonly importDuplicates = computed(() => duplicateRowKeys(this.importRows() ?? [], this.todos()));
   /** Rows that repeat an earlier row of the same preview (e.g. two overlapping files loaded). */
@@ -1121,11 +1120,12 @@ export class TaskStore {
     this.importSkipDuplicates.set(on);
     try { localStorage.setItem(IMPORT_SKIP_DUPS_KEY, on ? '1' : '0'); } catch { /* storage may be unavailable */ }
   }
-  /** Show a short message for a few seconds; with `undo`, a bit longer and with an Undo button. */
+  /** Show a message that stays until OK is pressed (or a newer one replaces it); with `undo`, also an Undo button. */
   notify(text: string, undo?: () => Promise<void> | void): void {
-    if (this.flashTimer) clearTimeout(this.flashTimer);
     this.flash.set({ text, undo });
-    this.flashTimer = setTimeout(() => { this.flash.set(null); this.flashTimer = null; }, undo ? 10_000 : 5000);
+  }
+  dismissFlash(): void {
+    this.flash.set(null);
   }
   /** The Undo button: reverse the last action once, then say so. */
   async undoFlash(): Promise<void> {

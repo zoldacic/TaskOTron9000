@@ -11,15 +11,21 @@
 .conn-banner.update { background: var(--color-accent); color: #fff; }
 .flash {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000;
-  max-width: calc(100vw - 32px); padding: 10px 16px;
-  background: var(--color-income); color: #111; font-size: 14px; font-weight: 600;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
-  display: flex; align-items: center; gap: 16px;
+  width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 12px 12px 12px 14px;
+  background: var(--color-surface); color: var(--color-text);
+  border: 1px solid var(--color-divider); border-left: 3px solid var(--color-income);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+  display: flex; align-items: center; gap: 12px; font-size: 14px;
+  animation: flash-in .18s ease-out;
 }
-.flash-undo {
-  border: 1px solid currentColor; background: transparent; color: inherit;
-  padding: 4px 12px; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap;
+.flash-icon {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center;
+  color: var(--color-income); background: color-mix(in srgb, var(--color-income) 15%, transparent);
 }
+.flash-text { flex: 1; min-width: 0; line-height: 1.35; }
+.flash-actions { flex: none; display: flex; gap: 6px; }
+.flash-btn { padding: 5px 12px; font-size: 13px; }
+@keyframes flash-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 .conn-btn {
   border: 1px solid currentColor; background: transparent; color: inherit;
   padding: 2px 10px; font: inherit; cursor: pointer;

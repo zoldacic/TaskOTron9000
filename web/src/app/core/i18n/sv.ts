@@ -382,6 +382,7 @@ export const sv: Record<TranslationKey, string> = {
   'import.importFile': 'Importera fil',
   'import.chooseFile': 'Välj fil…',
   'undo.action': 'Ångra',
+  'flash.ok': 'OK',
   'undo.done': 'Ångrat.',
   'undo.deletedTask': 'Tog bort 1 uppgift.',
   'undo.deletedTasks': 'Tog bort {count} uppgifter.',

@@ -11,10 +11,14 @@
 }
 @if (store.flash(); as f) {
   <div class="flash" role="status">
-    <span>{{ f.text }}</span>
-    @if (f.undo) {
-      <button type="button" class="flash-undo" (click)="store.undoFlash()">{{ store.t('undo.action') }}</button>
-    }
+    <span class="flash-icon"><app-icon name="check" [size]="16" /></span>
+    <span class="flash-text">{{ f.text }}</span>
+    <div class="flash-actions">
+      @if (f.undo) {
+        <button type="button" class="btn btn-ghost flash-btn" (click)="store.undoFlash()">{{ store.t('undo.action') }}</button>
+      }
+      <button type="button" class="btn btn-primary flash-btn" (click)="store.dismissFlash()">{{ store.t('flash.ok') }}</button>
+    </div>
   </div>
 }
 @if (auth.hasAccess()) {

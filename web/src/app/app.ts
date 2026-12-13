@@ -17,6 +17,7 @@ import { VoiceDialogComponent } from './dialogs/voice-dialog.component';
 import { ReportDrillDialogComponent } from './dialogs/report-drill-dialog.component';
 import { BudgetDialogComponent } from './dialogs/budget-dialog.component';
 import { BudgetItemDialogComponent } from './dialogs/budget-item-dialog.component';
+import { IconComponent } from './shared/icon.component';
 
 @Component({
   selector: 'app-root',
@@ -26,7 +27,7 @@ import { BudgetItemDialogComponent } from './dialogs/budget-item-dialog.componen
     TaskDialogComponent, CategoryRenameDialogComponent, MoveSubDialogComponent,
     ImportCatDialogComponent, ImportSplitDialogComponent, ConfirmDialogComponent,
     SaveQueryDialogComponent, VoiceDialogComponent, ReportDrillDialogComponent,
-    BudgetDialogComponent, BudgetItemDialogComponent,
+    BudgetDialogComponent, BudgetItemDialogComponent, IconComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -60,6 +61,7 @@ export class App implements OnInit {
    */
   private idle(): boolean {
     if (document.querySelector('.dialog-backdrop')) return false;
+    if (this.store.flash()?.undo) return false; // a reload would lose the chance to undo
     if (this.store.importText().trim() || this.store.importRows()) return false;
     const el = document.activeElement;
     return !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement);

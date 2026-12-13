@@ -382,6 +382,7 @@ export const en = {
   'import.importFile': 'Import file',
   'import.chooseFile': 'Choose file…',
   'undo.action': 'Undo',
+  'flash.ok': 'OK',
   'undo.done': 'Undone.',
   'undo.deletedTask': 'Deleted 1 task.',
   'undo.deletedTasks': 'Deleted {count} tasks.',
