@@ -202,7 +202,7 @@ export const en = {
   'note.calculateHint': 'Work out every line with == (use name = value to assign)',
   'dialog.task.applyAll': 'Apply this category to all {count} tasks in this view containing "{match}"',
   'dialog.task.onlyAmount': 'Only tasks where the amount is exactly {amount}',
-  'dialog.task.applyAllHint': 'Select part of the name to match more tasks:',
+  'dialog.task.applyAllHint': 'Tasks whose name contains this text — shorten it to match more:',
   'dialog.task.deleteTask': 'Delete task',
   'dialog.task.cancel': 'Cancel',
   'dialog.task.save': 'Save task',
@@ -235,7 +235,8 @@ export const en = {
   'dialog.importCat.notePlaceholder': 'Anything worth remembering?',
   'dialog.atAmount': ' at {amount}',
   'dialog.importCat.applyAll': 'Apply to all {count} rows containing "{match}"',
-  'dialog.importCat.applyAllHint': 'Select part of the title to match more rows:',
+  'dialog.importCat.applyAllHint': 'Rows whose title contains this text — shorten it to match more:',
+  'dialog.matchFrom': 'Or select part of the full title:',
   'dialog.importCat.remember': 'Remember for future imports of rows matching "{match}"',
   'dialog.importCat.apply': 'Apply',
 

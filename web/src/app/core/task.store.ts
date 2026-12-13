@@ -1479,6 +1479,11 @@ export class TaskStore {
     return i >= 0 ? title.substring(i, i + ruleText.length) : ruleText;
   }
   /** Narrow the "apply to all" match to a selected part of the title (empty resets to the full title). */
+  /** The match as it is being typed (may be empty for a moment; `setImportCatMatch` settles it on leaving the field). */
+  typeImportCatMatch(text: string): void {
+    const c = this.importCat();
+    if (c) this.importCat.set({ ...c, match: text });
+  }
   setImportCatMatch(text: string): void {
     const c = this.importCat();
     if (!c) return;

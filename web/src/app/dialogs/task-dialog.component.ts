@@ -175,6 +175,9 @@ import { fmtMoney } from '../core/money-util';
             @if (d.applyAll) {
               <div class="match-picker">
                 <span class="match-hint">{{ store.t('dialog.task.applyAllHint') }}</span>
+                <input class="input match-input" [value]="d.match" (input)="patch({ match: value($event) })"
+                       (blur)="store.setDraftMatch(value($event))" [attr.aria-label]="store.t('dialog.task.applyAllHint')">
+                <span class="match-from">{{ store.t('dialog.matchFrom') }}</span>
                 <span class="match-title" (mouseup)="captureSelection()" (dblclick)="captureSelection()">{{ d.title }}</span>
               </div>
             }
@@ -237,6 +240,8 @@ import { fmtMoney } from '../core/money-util';
     .check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
     .check input { accent-color: var(--color-accent); width: 16px; height: 16px; }
     .sub-check { margin: 8px 0 0 24px; }
+    .match-input { font-family: var(--font-mono); font-size: 13px; }
+    .match-from { font-size: 12px; color: var(--muted); }
     .match-picker { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 24px; }
     .match-hint { font-size: 12px; color: var(--muted-strong); }
     .acct.missing { border-color: var(--color-amber); }

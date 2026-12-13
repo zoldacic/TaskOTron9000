@@ -202,7 +202,7 @@ export const sv: Record<TranslationKey, string> = {
   'note.calculateHint': 'Räkna ut varje rad med == (tilldela med namn = värde)',
   'dialog.task.applyAll': 'Tillämpa denna kategori på alla {count} uppgifter i denna vy som innehåller "{match}"',
   'dialog.task.onlyAmount': 'Bara uppgifter där beloppet är exakt {amount}',
-  'dialog.task.applyAllHint': 'Markera en del av namnet för att träffa fler uppgifter:',
+  'dialog.task.applyAllHint': 'Uppgifter vars namn innehåller texten — korta den för att träffa fler:',
   'dialog.task.deleteTask': 'Ta bort uppgift',
   'dialog.task.cancel': 'Avbryt',
   'dialog.task.save': 'Spara uppgift',
@@ -235,7 +235,8 @@ export const sv: Record<TranslationKey, string> = {
   'dialog.importCat.notePlaceholder': 'Något värt att minnas?',
   'dialog.atAmount': ' på {amount}',
   'dialog.importCat.applyAll': 'Tillämpa på alla {count} rader som innehåller "{match}"',
-  'dialog.importCat.applyAllHint': 'Markera en del av titeln för att träffa fler rader:',
+  'dialog.importCat.applyAllHint': 'Rader vars titel innehåller texten — korta den för att träffa fler:',
+  'dialog.matchFrom': 'Eller markera en del av hela titeln:',
   'dialog.importCat.remember': 'Kom ihåg för framtida importer av rader som matchar ”{match}”',
   'dialog.importCat.apply': 'Tillämpa',
 
