@@ -23,12 +23,22 @@ export function dupSignature(title: string, amount: number | null, date: string 
   return `${t}|${amount == null ? '' : amount.toFixed(2)}|${date ?? ''}`;
 }
 
-/** Keys of the preview rows whose title, amount and date all match an existing task. */
+/**
+ * Keys of the preview rows a saved task already covers (same title, amount and date). Counted
+ * one to one: two identical parking fees on one day with only one saved means one duplicate and
+ * one new row, so a real second transaction isn't mistaken for a copy. Earlier rows are matched first.
+ */
 export function duplicateRowKeys(rows: readonly ImportRow[], todos: readonly Todo[]): Set<number> {
-  const saved = new Set(todos.map((t) => dupSignature(t.title, t.amount, t.due)));
+  const saved = new Map<string, number>();
+  for (const t of todos) {
+    const sig = dupSignature(t.title, t.amount, t.due);
+    saved.set(sig, (saved.get(sig) ?? 0) + 1);
+  }
   const keys = new Set<number>();
   for (const r of rows) {
-    if (saved.has(dupSignature(r.title, r.amount, r.date))) keys.add(r.key);
+    const sig = dupSignature(r.title, r.amount, r.date);
+    const left = saved.get(sig) ?? 0;
+    if (left > 0) { keys.add(r.key); saved.set(sig, left - 1); }
   }
   return keys;
 }

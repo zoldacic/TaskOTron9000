@@ -32,6 +32,10 @@ export class ApiService {
   bulkDeleteTodos(ids: number[]): Observable<{ deleted: number }> {
     return this.http.post<{ deleted: number }>(`${this.base}/api/todos/bulk-delete`, { ids });
   }
+  /** Undo of a delete: put these tasks back as they were (same ids). */
+  restoreTodos(todos: Todo[]): Observable<{ restored: number }> {
+    return this.http.post<{ restored: number }>(`${this.base}/api/todos/restore`, todos);
+  }
   // Apply a main category (+ optional subs) to the given tasks by id.
   bulkCategorizeTodos(ids: number[], mainId: string, catIds: string[]): Observable<{ updated: number }> {
     return this.http.post<{ updated: number }>(`${this.base}/api/todos/bulk-categorize`, { ids, mainId, catIds });

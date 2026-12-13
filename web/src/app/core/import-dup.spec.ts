@@ -58,9 +58,14 @@ describe('duplicateRowKeys', () => {
     expect(duplicateRowKeys([row({})], []).size).toBe(0);
   });
 
-  it('flags every row that matches the same saved task', () => {
+  it('matches rows to saved tasks one to one: a second identical row is new', () => {
     const rows = [row({ key: 1 }), row({ key: 2 }), row({ key: 3, title: 'ELSEWHERE' })];
-    expect([...duplicateRowKeys(rows, [todo({})])]).toEqual([1, 2]);
+    expect([...duplicateRowKeys(rows, [todo({})])]).toEqual([1]);
+  });
+
+  it('two saved copies cover two rows, and a third identical row is new', () => {
+    const rows = [row({ key: 1 }), row({ key: 2 }), row({ key: 3 })];
+    expect([...duplicateRowKeys(rows, [todo({ id: 1 }), todo({ id: 2 })])]).toEqual([1, 2]);
   });
 });
 

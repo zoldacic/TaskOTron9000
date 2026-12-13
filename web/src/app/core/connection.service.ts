@@ -12,24 +12,31 @@ const UPDATE_CHECK_EVERY_MS = 30 * 60_000;
  * Whether the PC running TASK-O-TRON can be reached, and whether a new version of the app is
  * waiting. Offline, the service worker serves the app and the last-seen data from the phone's
  * cache (read-only); this drives the notice that says so, and reloads live data on reconnect.
+ *
+ * A new version is switched to on its own as soon as it is downloaded, unless the user is in the
+ * middle of something (`canReload` says no) — then the "new version ready" bar is shown instead,
+ * and the switch happens the next time the app is brought back to the front while idle.
  */
 @Injectable({ providedIn: 'root' })
 export class ConnectionService {
   private swUpdate = inject(SwUpdate);
   private onReconnect: (() => void | Promise<void>) | null = null;
+  private canReload: () => boolean = () => false;
   private started = false;
 
   readonly offline = signal(false);
   readonly updateReady = signal(false);
 
-  start(onReconnect: () => void | Promise<void>): void {
+  start(onReconnect: () => void | Promise<void>, canReload: () => boolean = () => false): void {
     if (this.started) return;
     this.started = true;
     this.onReconnect = onReconnect;
+    this.canReload = canReload;
     window.addEventListener('online', () => void this.check());
     window.addEventListener('offline', () => this.offline.set(true));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
+      if (this.updateReady() && this.canReload()) { this.reload(); return; }
       void this.check();
       this.checkForUpdate();
     });
@@ -39,8 +46,13 @@ export class ConnectionService {
     if (this.swUpdate.isEnabled) {
       this.swUpdate.versionUpdates
         .pipe(filter((e): e is VersionReadyEvent => e.type === 'VERSION_READY'))
-        .subscribe(() => this.updateReady.set(true));
+        .subscribe(() => {
+          if (this.canReload()) this.reload();
+          else this.updateReady.set(true);
+        });
       setInterval(() => this.checkForUpdate(), UPDATE_CHECK_EVERY_MS);
+      // Opening the app is the likeliest moment a new version exists: look right away.
+      this.checkForUpdate();
     }
   }
 

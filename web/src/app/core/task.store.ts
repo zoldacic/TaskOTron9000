@@ -246,8 +246,11 @@ export class TaskStore {
   readonly importSelected = signal<ReadonlySet<number>>(new Set());
   /** Parse leaves out rows a saved task already covers. Remembered across sessions. */
   readonly importSkipDuplicates = signal<boolean>(readStoredSkipDups());
-  /** A short message shown at the bottom of the screen for a few seconds (e.g. "Imported 12 tasks"). */
-  readonly flash = signal<string | null>(null);
+  /**
+   * A short message shown at the bottom of the screen for a few seconds (e.g. "Imported 12 tasks"),
+   * optionally with an Undo button that reverses what was just done.
+   */
+  readonly flash = signal<{ text: string; undo?: () => Promise<void> | void } | null>(null);
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   // Keys of the preview rows a saved task already covers (same title, amount and date).
   readonly importDuplicates = computed(() => duplicateRowKeys(this.importRows() ?? [], this.todos()));
@@ -712,9 +715,19 @@ export class TaskStore {
   async removeSelected(): Promise<void> {
     const ids = [...this.selectedIds()];
     if (ids.length === 0) return;
+    const gone = this.todos().filter((t) => this.selectedIds().has(t.id));
     await firstValueFrom(this.api.bulkDeleteTodos(ids));
     this.stopSelecting();
     await this.refreshTodos();
+    this.offerUndoDelete(gone);
+  }
+  /** After deleting tasks: "Deleted 3 tasks · Undo", which puts them back unchanged. */
+  private offerUndoDelete(gone: Todo[]): void {
+    if (!gone.length) return;
+    this.notify(this.t(gone.length === 1 ? 'undo.deletedTask' : 'undo.deletedTasks', { count: gone.length }), async () => {
+      await firstValueFrom(this.api.restoreTodos(gone));
+      await this.refreshTodos();
+    });
   }
   askRemoveSelected(): void {
     const n = this.selectedIds().size;
@@ -742,8 +755,10 @@ export class TaskStore {
     await this.refreshTodos();
   }
   async remove(id: number): Promise<void> {
+    const gone = this.todos().filter((t) => t.id === id);
     await firstValueFrom(this.api.deleteTodo(id));
     await this.refreshTodos();
+    this.offerUndoDelete(gone);
   }
   askRemove(id: number): void {
     const t = this.todos().find((x) => x.id === id);
@@ -1102,11 +1117,19 @@ export class TaskStore {
     this.importSkipDuplicates.set(on);
     try { localStorage.setItem(IMPORT_SKIP_DUPS_KEY, on ? '1' : '0'); } catch { /* storage may be unavailable */ }
   }
-  /** Show a short message for a few seconds. */
-  notify(text: string): void {
+  /** Show a short message for a few seconds; with `undo`, a bit longer and with an Undo button. */
+  notify(text: string, undo?: () => Promise<void> | void): void {
     if (this.flashTimer) clearTimeout(this.flashTimer);
-    this.flash.set(text);
-    this.flashTimer = setTimeout(() => { this.flash.set(null); this.flashTimer = null; }, 5000);
+    this.flash.set({ text, undo });
+    this.flashTimer = setTimeout(() => { this.flash.set(null); this.flashTimer = null; }, undo ? 10_000 : 5000);
+  }
+  /** The Undo button: reverse the last action once, then say so. */
+  async undoFlash(): Promise<void> {
+    const undo = this.flash()?.undo;
+    if (!undo) return;
+    this.flash.set(null);
+    await undo();
+    this.notify(this.t('undo.done'));
   }
   /**
    * Parse the pasted/loaded text into preview rows. With "leave out rows that already exist" on,
@@ -1169,10 +1192,16 @@ export class TaskStore {
     const drop = new Set(keys);
     const kept = rows.filter((r) => !drop.has(r.key));
     if (kept.length === rows.length) return;
+    const prevSel = this.importSelected();
     this.importRows.set(kept.length ? kept : null);
-    const sel = new Set(this.importSelected());
+    const sel = new Set(prevSel);
     for (const key of drop) sel.delete(key);
     this.importSelected.set(sel);
+    const n = rows.length - kept.length;
+    this.notify(this.t(n === 1 ? 'undo.removedRow' : 'undo.removedRows', { count: n }), () => {
+      this.importRows.set(rows);
+      this.importSelected.set(prevSel);
+    });
   }
   /**
    * Set the batch default main and remember it across sessions. Parsed rows still on the batch
@@ -1230,8 +1259,16 @@ export class TaskStore {
       mainId: r.mainId ?? fallback, catIds: r.catIds, bankAccountId,
       note: (r.note ?? '').trim() || null,
     }));
-    await firstValueFrom(this.api.commitImport(body));
-    this.notify(this.t(rows.length === 1 ? 'import.doneOne' : 'import.done', { count: rows.length }));
+    const created = await firstValueFrom(this.api.commitImport(body));
+    // Undo deletes the new tasks and puts the preview back exactly as it was before importing.
+    const prevText = this.importText();
+    this.notify(this.t(rows.length === 1 ? 'import.doneOne' : 'import.done', { count: rows.length }), async () => {
+      await firstValueFrom(this.api.bulkDeleteTodos(created.map((t) => t.id)));
+      this.importText.set(prevText);
+      this.importRows.set(all);
+      this.importSelected.set(sel);
+      await Promise.all([this.refreshTodos(), this.refreshBankAccounts()]);
+    });
     // Keep whatever wasn't just imported so the user can continue with it.
     const imported = new Set(rows.map((r) => r.key));
     const remaining = all.filter((r) => !imported.has(r.key));

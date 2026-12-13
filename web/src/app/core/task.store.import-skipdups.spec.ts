@@ -46,6 +46,6 @@ describe('TaskStore import: leave out existing rows', () => {
     await store.parseImport();
     store.setImportSelected([0, 1], true);
     await store.commitImport();
-    expect(store.flash()).toBe('Imported 2 tasks.');
+    expect(store.flash()?.text).toBe('Imported 2 tasks.');
   });
 });

@@ -51,6 +51,17 @@ export class App implements OnInit {
     this.conn.start(async () => {
       await this.auth.refreshStatus().catch(() => undefined);
       if (this.auth.hasAccess()) await this.store.loadAll();
-    });
+    }, () => this.idle());
+  }
+
+  /**
+   * Safe to reload for a new version: no dialog open, no import being worked on, and not typing.
+   * Reloading then loses nothing (all data lives on the server).
+   */
+  private idle(): boolean {
+    if (document.querySelector('.dialog-backdrop')) return false;
+    if (this.store.importText().trim() || this.store.importRows()) return false;
+    const el = document.activeElement;
+    return !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement);
   }
 }

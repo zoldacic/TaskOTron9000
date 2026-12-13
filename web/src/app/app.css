@@ -14,6 +14,11 @@
   max-width: calc(100vw - 32px); padding: 10px 16px;
   background: var(--color-income); color: #111; font-size: 14px; font-weight: 600;
   box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
+  display: flex; align-items: center; gap: 16px;
+}
+.flash-undo {
+  border: 1px solid currentColor; background: transparent; color: inherit;
+  padding: 4px 12px; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 .conn-btn {
   border: 1px solid currentColor; background: transparent; color: inherit;

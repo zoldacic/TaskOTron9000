@@ -10,7 +10,12 @@
   </div>
 }
 @if (store.flash(); as f) {
-  <div class="flash" role="status">{{ f }}</div>
+  <div class="flash" role="status">
+    <span>{{ f.text }}</span>
+    @if (f.undo) {
+      <button type="button" class="flash-undo" (click)="store.undoFlash()">{{ store.t('undo.action') }}</button>
+    }
+  </div>
 }
 @if (auth.hasAccess()) {
   <div class="shell">

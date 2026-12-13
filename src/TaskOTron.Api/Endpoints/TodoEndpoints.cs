@@ -127,6 +127,40 @@ public static class TodoEndpoints
             return Results.Ok(new { deleted = toDelete.Count });
         });
 
+        // Undo of a delete: put tasks back exactly as they were (same id, done state, dates). Tasks
+        // whose id is in use again are skipped; a category or bank account deleted in the meantime
+        // is dropped (a vanished main skips the task, since every task needs one). Returns the count.
+        g.MapPost("/restore", async (List<TodoDto> dtos, AppDbContext db) =>
+        {
+            var ids = dtos.Select(d => d.Id).ToList();
+            var taken = (await db.Todos.Where(t => ids.Contains(t.Id)).Select(t => t.Id).ToListAsync()).ToHashSet();
+            var mains = (await db.Mains.Select(m => m.Id).ToListAsync()).ToHashSet();
+            var accounts = (await db.BankAccounts.Select(a => a.Id).ToListAsync()).ToHashSet();
+            var restored = 0;
+            foreach (var d in dtos.DistinctBy(d => d.Id))
+            {
+                if (taken.Contains(d.Id) || !mains.Contains(d.MainId) || string.IsNullOrWhiteSpace(d.Title)) continue;
+                db.Todos.Add(new Todo
+                {
+                    Id = d.Id,
+                    Title = d.Title.Trim(),
+                    Done = d.Done,
+                    DoneAt = Mapping.ParseDate(d.DoneAt),
+                    Due = Mapping.ParseDate(d.Due),
+                    Amount = d.Amount,
+                    DateKind = d.DateKind,
+                    MainId = d.MainId,
+                    BankAccountId = d.BankAccountId is not null && accounts.Contains(d.BankAccountId) ? d.BankAccountId : null,
+                    Note = NormalizeNote(d.Note),
+                    Categories = await LoadSubs(db, d.CatIds),
+                    Recurrence = d.Recurrence,
+                });
+                restored++;
+            }
+            await db.SaveChangesAsync();
+            return Results.Ok(new { restored });
+        });
+
         // Apply a main category (+ optional subs) to the given tasks by id. The caller decides the
         // set (e.g. the current query's tasks whose title matches). Returns the count updated.
         g.MapPost("/bulk-categorize", async (BulkCategorizeDto dto, AppDbContext db) =>
