@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
 import { TranslationKey } from '../../core/i18n/en';
@@ -72,19 +72,25 @@ type DupFilter = 'any' | 'only' | 'none';
             <input #fileInput type="file" accept=".csv,text/csv,.pdf,application/pdf" hidden (change)="onFile($event)" />
             <button class="btn btn-secondary" (click)="fileInput.click()">{{ store.t('import.chooseFile') }}</button>
             @if (fileError()) { <span class="file-error">{{ fileError() }}</span> }
+            @if (fileInfo()) { <span class="file-info">{{ fileInfo() }}</span> }
           </div>
           <textarea class="input paste" placeholder="2026-07-15    ACME CORP PAYROLL    +4200.00"
                     [value]="store.importText()" (input)="store.importText.set(value($event))"></textarea>
           <div class="buttons">
-            <button class="btn btn-primary" [disabled]="!store.importText().trim()" (click)="store.parseImport()">{{ store.t('import.parseRows') }}</button>
+            <button class="btn btn-primary" [disabled]="!store.importText().trim()" (click)="parse()">{{ store.t('import.parseRows') }}</button>
             <button class="btn btn-secondary" (click)="store.loadSampleImport()">{{ store.t('import.loadSample') }}</button>
             <button class="btn btn-ghost" (click)="store.clearImport()">{{ store.t('import.clear') }}</button>
           </div>
+          <label class="check skip-dups">
+            <input type="checkbox" [checked]="store.importSkipDuplicates()" (change)="store.setImportSkipDuplicates(checked($event))">
+            <span>{{ store.t('import.skipDuplicates') }}</span>
+          </label>
+          @if (parseInfo()) { <p class="parse-info" role="status">{{ parseInfo() }}</p> }
           <p class="help">{{ store.t('import.help') }}</p>
         </section>
 
         <!-- preview -->
-        <section class="col">
+        <section class="col" #preview>
           <div class="kicker col-kicker">{{ store.t('import.preview') }}</div>
           @if (store.importRows() === null) {
             <div class="empty-box">{{ store.t('import.nothingParsedBefore') }}<b>{{ store.t('import.parseRows') }}</b>{{ store.t('import.nothingParsedAfter') }}</div>
@@ -270,6 +276,10 @@ type DupFilter = 'any' | 'only' | 'none';
     .file-import { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
     .file-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .file-error { color: var(--color-danger); font-size: 12px; }
+    .file-info { color: var(--color-income); font-size: 12px; }
+    .skip-dups { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; cursor: pointer; }
+    .skip-dups input { accent-color: var(--color-accent); width: 16px; height: 16px; }
+    .parse-info { margin: 10px 0 0; font-size: 13px; color: var(--color-income); }
     .help { color: var(--muted); font-size: 12px; margin-top: 12px; }
     .empty-box {
       border: 1px dashed var(--color-divider); padding: 40px 24px; text-align: center;
@@ -510,10 +520,35 @@ export class ImportViewComponent {
     if (done) void this.router.navigate(['/tasks']);
   }
 
+  readonly fileInfo = signal<string | null>(null);
+  readonly parseInfo = signal<string | null>(null);
+  private readonly previewEl = viewChild<ElementRef<HTMLElement>>('preview');
+  // Clearing the text box (Clear, or everything imported) drops the messages about it.
+  private readonly clearInfo = effect(() => {
+    if (!this.store.importText().trim()) { this.fileInfo.set(null); this.parseInfo.set(null); }
+  });
+
+  /** Parse, say what came of it, and bring the preview rows into view (they sit below on a phone). */
+  async parse(): Promise<void> {
+    const { rows, skipped } = await this.store.parseImport();
+    const t = (k: TranslationKey, p: Record<string, number>) => this.store.t(k, p);
+    this.parseInfo.set(rows === 0 && skipped > 0 ? t('import.allExist', { skipped })
+      : skipped > 0 ? t('import.parsedSkipped', { count: rows, skipped })
+      : t('import.parsed', { count: rows }));
+    if (rows > 0) setTimeout(() => this.previewEl()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  /** A file's rows went into the text box: say so, and parse straight away unless a preview is open. */
+  private fileRead(name: string, count: number): void {
+    this.fileInfo.set(this.store.t('import.fileRead', { count, name }));
+    if (this.store.importRows() === null) void this.parse();
+  }
+
   async onFile(e: Event): Promise<void> {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     this.fileError.set(null);
+    this.fileInfo.set(null);
     if (!file) return;
     try {
       // The bank is read off the file's header row — each one needs its own decoding.
@@ -532,6 +567,7 @@ export class ImportViewComponent {
         this.fileError.set(this.store.t('import.fileNoRows', { name: file.name }));
       } else {
         this.store.appendImportRows(rows);
+        this.fileRead(file.name, rows.length);
       }
     } catch {
       this.fileError.set(this.store.t('import.fileReadError', { name: file.name }));
@@ -549,7 +585,10 @@ export class ImportViewComponent {
     }
     const rows = parseSebPdfLines(lines);
     if (rows.length === 0) this.fileError.set(this.store.t('import.fileNoRows', { name }));
-    else this.store.appendImportRows(rows);
+    else {
+      this.store.appendImportRows(rows);
+      this.fileRead(name, rows.length);
+    }
   }
 
   selectValueStr(e: Event): string { return (e.target as HTMLSelectElement).value; }

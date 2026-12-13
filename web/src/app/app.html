@@ -9,6 +9,9 @@
     <button type="button" class="conn-btn" (click)="conn.reload()">{{ store.t('offline.reload') }}</button>
   </div>
 }
+@if (store.flash(); as f) {
+  <div class="flash" role="status">{{ f }}</div>
+}
 @if (auth.hasAccess()) {
   <div class="shell">
     <app-title-bar />

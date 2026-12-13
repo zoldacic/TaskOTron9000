@@ -156,6 +156,11 @@ function writeStoredImportMain(mainId: string | null): void {
   } catch { /* storage may be unavailable */ }
 }
 
+const IMPORT_SKIP_DUPS_KEY = 'tot.importSkipDups';
+function readStoredSkipDups(): boolean {
+  try { return localStorage.getItem(IMPORT_SKIP_DUPS_KEY) === '1'; } catch { return false; }
+}
+
 const SAMPLE_IMPORT = [
   '2026-07-15\tACME CORP PAYROLL\t+4200.00',
   '2026-07-14\tWHOLE FOODS MARKET\t-76.20',
@@ -239,6 +244,11 @@ export class TaskStore {
   readonly importRows = signal<ImportRow[] | null>(null);
   // Keys of the preview rows the user has picked to import; the rest are left in place to keep working on.
   readonly importSelected = signal<ReadonlySet<number>>(new Set());
+  /** Parse leaves out rows a saved task already covers. Remembered across sessions. */
+  readonly importSkipDuplicates = signal<boolean>(readStoredSkipDups());
+  /** A short message shown at the bottom of the screen for a few seconds (e.g. "Imported 12 tasks"). */
+  readonly flash = signal<string | null>(null);
+  private flashTimer: ReturnType<typeof setTimeout> | null = null;
   // Keys of the preview rows a saved task already covers (same title, amount and date).
   readonly importDuplicates = computed(() => duplicateRowKeys(this.importRows() ?? [], this.todos()));
   /** Rows that repeat an earlier row of the same preview (e.g. two overlapping files loaded). */
@@ -1088,7 +1098,21 @@ export class TaskStore {
     const sep = cur && !cur.endsWith('\n') ? '\n' : '';
     this.importText.set(cur + sep + rows.join('\n'));
   }
-  async parseImport(): Promise<void> {
+  setImportSkipDuplicates(on: boolean): void {
+    this.importSkipDuplicates.set(on);
+    try { localStorage.setItem(IMPORT_SKIP_DUPS_KEY, on ? '1' : '0'); } catch { /* storage may be unavailable */ }
+  }
+  /** Show a short message for a few seconds. */
+  notify(text: string): void {
+    if (this.flashTimer) clearTimeout(this.flashTimer);
+    this.flash.set(text);
+    this.flashTimer = setTimeout(() => { this.flash.set(null); this.flashTimer = null; }, 5000);
+  }
+  /**
+   * Parse the pasted/loaded text into preview rows. With "leave out rows that already exist" on,
+   * rows a saved task covers are dropped. Returns how many rows were shown and how many left out.
+   */
+  async parseImport(): Promise<{ rows: number; skipped: number }> {
     const rows = await firstValueFrom(this.api.parseImport(this.importText()));
     // Each row needs a main. In order: a saved title default, a suggestion learned from earlier
     // transactions of the same merchant, else the batch default (which then follows the dropdown).
@@ -1110,9 +1134,15 @@ export class TaskStore {
       }
       return { ...row, mainId: def, mainFromBatch: true };
     });
-    this.importRows.set(mapped);
+    let kept = mapped;
+    if (this.importSkipDuplicates()) {
+      const dups = duplicateRowKeys(mapped, this.todos());
+      kept = mapped.filter((r) => !dups.has(r.key));
+    }
+    this.importRows.set(kept.length ? kept : null);
     // Start with nothing selected so the user opts rows in deliberately.
     this.importSelected.set(new Set());
+    return { rows: kept.length, skipped: mapped.length - kept.length };
   }
   /** Toggle whether a single preview row is selected for import. */
   toggleImportSelected(key: number): void {
@@ -1201,6 +1231,7 @@ export class TaskStore {
       note: (r.note ?? '').trim() || null,
     }));
     await firstValueFrom(this.api.commitImport(body));
+    this.notify(this.t(rows.length === 1 ? 'import.doneOne' : 'import.done', { count: rows.length }));
     // Keep whatever wasn't just imported so the user can continue with it.
     const imported = new Set(rows.map((r) => r.key));
     const remaining = all.filter((r) => !imported.has(r.key));
