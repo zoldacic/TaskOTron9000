@@ -710,4 +710,5 @@ export const sv: Record<TranslationKey, string> = {
   'voice.error.language': 'Webbläsaren kan inte känna igen det valda språket. Byt språk och försök igen.',
   'voice.error.generic': 'Taligenkänningen misslyckades. Försök igen.',
   'common.close': 'Stäng',
+  'filter.clear': 'Rensa filtret',
 };

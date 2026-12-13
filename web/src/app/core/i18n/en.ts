@@ -710,6 +710,7 @@ export const en = {
   'voice.error.language': 'This browser can’t recognise the selected language. Switch language and try again.',
   'voice.error.generic': 'Speech recognition failed. Try again.',
   'common.close': 'Close',
+  'filter.clear': 'Clear the filter',
 } as const;
 
 export type TranslationKey = keyof typeof en;

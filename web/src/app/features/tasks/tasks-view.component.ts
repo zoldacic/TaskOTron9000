@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { FilterInputComponent } from '../../shared/filter-input.component';
 import { TaskStore } from '../../core/task.store';
 import { Todo } from '../../models';
 import { fmtMoney } from '../../core/money-util';
@@ -10,7 +11,7 @@ import { QueryPanelComponent } from './query-panel.component';
 @Component({
   selector: 'app-tasks-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, TaskRowComponent, QueryPanelComponent],
+  imports: [IconComponent, TaskRowComponent, QueryPanelComponent, FilterInputComponent],
   template: `
     <div class="view">
       <header class="head">
@@ -59,8 +60,8 @@ import { QueryPanelComponent } from './query-panel.component';
 
       <div class="search">
         <app-icon name="search" [size]="16" class="search-ic" />
-        <input class="input" [placeholder]="store.t('tasks.searchPlaceholder')" [value]="store.queryDraft().text"
-               (input)="store.patchQuery({ text: value($event) })">
+        <app-filter-input class="input-wrap" [placeholder]="store.t('tasks.searchPlaceholder')" [value]="store.queryDraft().text"
+                          (valueChange)="store.patchQuery({ text: $event })" />
         @if (store.queryActive()) {
           <button class="btn btn-ghost clear" (click)="store.clearQuery()"><app-icon name="x" [size]="14" /> {{ store.t('tasks.clear') }}</button>
         }
@@ -124,7 +125,7 @@ import { QueryPanelComponent } from './query-panel.component';
     .tot .in { color: var(--color-income); }
     .tot .out { color: var(--color-danger); }
     .search { display: flex; align-items: center; gap: 10px; padding: 0 24px 16px; }
-    .search .input { flex: 1; }
+    .search .input-wrap { flex: 1; }
     .search-ic { color: var(--muted); flex: none; }
     .search .clear { flex: none; color: var(--muted); }
     .search .clear:hover { color: var(--color-accent); }

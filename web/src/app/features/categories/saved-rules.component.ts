@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FilterInputComponent } from '../../shared/filter-input.component';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { TitleDefault } from '../../models';
@@ -30,13 +31,13 @@ interface RuleRow {
 @Component({
   selector: 'app-saved-rules',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, FilterInputComponent],
   template: `
     <section class="rules">
       <p class="intro">{{ store.t('rules.intro') }}</p>
       <div class="bar">
-        <input class="input search" type="search" [placeholder]="store.t('rules.search')"
-               [value]="query()" (input)="query.set(value($event))" />
+        <app-filter-input class="search" [placeholder]="store.t('rules.search')"
+                          [value]="query()" (valueChange)="query.set($event)" />
         <button class="btn btn-secondary" (click)="startNew()">
           <app-icon name="plus" [size]="14" /> {{ store.t('rules.new') }}
         </button>

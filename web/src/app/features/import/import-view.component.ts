@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { FilterInputComponent } from '../../shared/filter-input.component';
 import { Router } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
 import { TranslationKey } from '../../core/i18n/en';
@@ -20,7 +21,7 @@ type DupFilter = 'any' | 'only' | 'none';
 @Component({
   selector: 'app-import-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, ImportGroupsComponent],
+  imports: [IconComponent, ImportGroupsComponent, FilterInputComponent],
   template: `
     <div class="view">
       <header class="head">
@@ -148,8 +149,8 @@ type DupFilter = 'any' | 'only' | 'none';
               </ul>
             }
             <div class="filters">
-              <input class="input filter" type="text" [placeholder]="store.t('import.filterTitle')"
-                     [value]="titleFilter()" (input)="titleFilter.set(value($event))" />
+              <app-filter-input class="filter" [placeholder]="store.t('import.filterTitle')"
+                                [value]="titleFilter()" (valueChange)="titleFilter.set($event)" />
               <div class="seg filter-seg">
                 @for (o of subFilterOptions; track o.value) {
                   <button type="button" class="seg-opt" [class.active]="subFilter() === o.value"
