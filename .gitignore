@@ -16,3 +16,7 @@ taskotron-migration-*.zip
 
 # Automatic database backups (personal data)
 src/TaskOTron.Api/backups/
+
+# Android widget build output and the per-machine server address
+android/widget/build/
+android/widget/local.properties

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TASK-O-TRON Widget</string>
+    <string name="widget_name">TASK-O-TRON · Idag</string>
+    <string name="widget_description">Dagens uppgifter från TASK-O-TRON 9000</string>
+    <string name="title">Idag</string>
+    <string name="loading">Laddar…</string>
+    <string name="updating">Uppdaterar…</string>
+    <string name="updated">Uppdaterad %1$s</string>
+    <string name="offline">Når inte servern · senast uppdaterad %1$s</string>
+    <string name="never">Når inte servern. Är Tailscale på?</string>
+    <string name="more">+%1$d till</string>
+    <string name="add">Ny uppgift</string>
+    <string name="refresh">Uppdatera</string>
+</resources>
