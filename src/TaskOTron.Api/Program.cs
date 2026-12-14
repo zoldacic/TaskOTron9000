@@ -141,6 +141,7 @@ app.MapSavedQueryEndpoints();
 app.MapTitleDefaultEndpoints();
 app.MapTitleAliasEndpoints();
 app.MapPushEndpoints();
+app.MapWidgetEndpoints();
 app.MapImportEndpoints();
 app.MapReportEndpoints();
 app.MapBudgetEndpoints();

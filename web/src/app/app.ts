@@ -46,14 +46,22 @@ export class App implements OnInit {
     });
   }
 
-  /** A tapped alarm notification opens the app at /?task=<id>: show that task, then tidy the address. */
+  /**
+   * Links into the app, then tidy the address: /?task=<id> (a tapped alarm notification) opens that
+   * task; /tasks?list=today (the app icon's "Today" shortcut) shows that list; ?new=1 starts a task.
+   */
   private openLinkedTask(): void {
     const url = new URL(location.href);
-    const id = Number(url.searchParams.get('task'));
-    if (!url.searchParams.has('task')) return;
-    url.searchParams.delete('task');
+    const p = url.searchParams;
+    if (!p.has('task') && !p.has('list') && !p.has('new')) return;
+    const id = Number(p.get('task'));
+    const list = p.get('list');
+    const isNew = p.has('new');
+    for (const k of ['task', 'list', 'new']) p.delete(k);
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-    if (Number.isInteger(id) && this.store.todos().some((t) => t.id === id)) this.store.openEdit(id);
+    if (list && ['all', 'today', 'upcoming', 'done'].includes(list)) this.store.pickFilter(list);
+    if (Number.isInteger(id) && id > 0 && this.store.todos().some((t) => t.id === id)) this.store.openEdit(id);
+    else if (isNew) this.store.openNew();
   }
 
   ngOnInit(): void {
