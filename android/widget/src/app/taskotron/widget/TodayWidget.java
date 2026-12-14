@@ -12,6 +12,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.format.DateFormat;
 import android.text.style.ForegroundColorSpan;
+import android.util.Log;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -65,7 +66,9 @@ public class TodayWidget extends AppWidgetProvider {
             try {
                 fetch(app);
             } catch (Exception e) {
-                prefs(app).edit().putBoolean("ok", false).apply();
+                String why = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                Log.w("TaskOTronWidget", "Fetch failed", e);
+                prefs(app).edit().putBoolean("ok", false).putString("error", why).apply();
             } finally {
                 render(app, false);
                 pending.finish();
@@ -94,6 +97,7 @@ public class TodayWidget extends AppWidgetProvider {
                 .putString("json", body)
                 .putLong("at", System.currentTimeMillis())
                 .putBoolean("ok", true)
+                .remove("error")
                 .apply();
         } finally {
             http.disconnect();
@@ -126,6 +130,8 @@ public class TodayWidget extends AppWidgetProvider {
             : p.getBoolean("ok", false) ? c.getString(R.string.updated, time)
             : at == 0 ? c.getString(R.string.never)
             : c.getString(R.string.offline, time);
+        String error = p.getString("error", null);
+        if (!updating && !p.getBoolean("ok", false) && error != null) status += "\n" + error;
         views.setTextViewText(R.id.status, status);
 
         views.setOnClickPendingIntent(android.R.id.background, open(c, "/tasks?list=today", 1));
