@@ -9,7 +9,6 @@
     <string name="updated">Updated %1$s</string>
     <string name="offline">Can\'t reach the server · last updated %1$s</string>
     <string name="never">Can\'t reach the server. Is Tailscale on?</string>
-    <string name="more">+%1$d more</string>
     <string name="add">New task</string>
     <string name="refresh">Refresh</string>
 </resources>

@@ -9,7 +9,6 @@
     <string name="updated">Uppdaterad %1$s</string>
     <string name="offline">Når inte servern · senast uppdaterad %1$s</string>
     <string name="never">Når inte servern. Är Tailscale på?</string>
-    <string name="more">+%1$d till</string>
     <string name="add">Ny uppgift</string>
     <string name="refresh">Uppdatera</string>
 </resources>

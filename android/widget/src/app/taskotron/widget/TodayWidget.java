@@ -36,10 +36,8 @@ public class TodayWidget extends AppWidgetProvider {
     static final String ACTION_REFRESH = "app.taskotron.widget.REFRESH";
 
     private static final String PREFS = "feed";
-    private static final int MAX_LINES = 12;
     private static final int OVERDUE = 0xFFFF99A4;
     private static final int ALARM = 0xFFFFC857;
-    private static final int MUTED = 0xFF9A9A9A;
     private static final int TIMEOUT_MS = 10_000;
 
     @Override
@@ -109,20 +107,26 @@ public class TodayWidget extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget_today);
 
         CharSequence summary = c.getString(R.string.loading);
-        CharSequence list = "";
+        RemoteViews.RemoteCollectionItems list = null;
+        int count = 0;
         String json = p.getString("json", null);
         if (json != null) {
             try {
                 JSONObject feed = new JSONObject(json);
                 summary = feed.getString("summary");
-                list = lines(c, feed.getJSONArray("tasks"));
+                JSONArray tasks = feed.getJSONArray("tasks");
+                count = tasks.length();
+                list = items(c, tasks);
             } catch (JSONException ignored) {
                 // A stored feed that no longer parses is shown as "Loading…" until the next fetch.
             }
         }
         views.setTextViewText(R.id.summary, summary);
-        views.setTextViewText(R.id.list, list);
-        views.setViewVisibility(R.id.list, list.length() == 0 ? View.INVISIBLE : View.VISIBLE);
+        if (list != null) views.setRemoteAdapter(R.id.list, list);
+        views.setViewVisibility(R.id.list, count == 0 ? View.INVISIBLE : View.VISIBLE);
+        // A tapped task fills in its own address (see items) and OpenActivity opens it.
+        views.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(c, 4,
+            new Intent(c, OpenActivity.class), PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
 
         long at = p.getLong("at", 0);
         String time = at == 0 ? "" : DateFormat.getTimeFormat(c).format(new Date(at));
@@ -143,30 +147,28 @@ public class TodayWidget extends AppWidgetProvider {
         AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, TodayWidget.class), views);
     }
 
-    /** One line per task: overdue tasks in red, today's alarm time in amber. */
-    private static CharSequence lines(Context c, JSONArray tasks) throws JSONException {
-        SpannableStringBuilder s = new SpannableStringBuilder();
-        int shown = Math.min(tasks.length(), MAX_LINES);
-        for (int i = 0; i < shown; i++) {
+    /** One scrollable row per task: overdue tasks in red, today's alarm time in amber. */
+    private static RemoteViews.RemoteCollectionItems items(Context c, JSONArray tasks) throws JSONException {
+        RemoteViews.RemoteCollectionItems.Builder list = new RemoteViews.RemoteCollectionItems.Builder()
+            .setHasStableIds(true)
+            .setViewTypeCount(1);
+        for (int i = 0; i < tasks.length(); i++) {
             JSONObject t = tasks.getJSONObject(i);
-            if (s.length() > 0) s.append('\n');
-            int start = s.length();
-            s.append("• ").append(t.getString("title"));
-            if (t.optBoolean("overdue")) color(s, start, OVERDUE);
+            SpannableStringBuilder s = new SpannableStringBuilder("• ").append(t.getString("title"));
+            if (t.optBoolean("overdue")) color(s, 0, OVERDUE);
             if (!t.isNull("alarm")) {
                 s.append("  ");
                 int alarm = s.length();
                 s.append("⏰ ").append(t.getString("alarm"));
                 color(s, alarm, ALARM);
             }
+            RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.widget_item);
+            row.setTextViewText(R.id.item, s);
+            long id = t.getLong("id");
+            row.setOnClickFillInIntent(R.id.item, new Intent().setData(Uri.parse(serverUrl(c) + "/tasks?task=" + id)));
+            list.addItem(id, row);
         }
-        if (tasks.length() > shown) {
-            s.append('\n');
-            int more = s.length();
-            s.append(c.getString(R.string.more, tasks.length() - shown));
-            color(s, more, MUTED);
-        }
-        return s;
+        return list.build();
     }
 
     private static void color(SpannableStringBuilder s, int start, int argb) {

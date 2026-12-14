@@ -57,14 +57,14 @@ Invoke-Tool "$bt\aapt2.exe" @('compile', '--dir', "$here\res", '-o', "$out\res.z
 Invoke-Tool "$bt\aapt2.exe" @('compile', '--dir', "$out\gen-res", '-o', "$out\gen-res.zip")
 Invoke-Tool "$bt\aapt2.exe" @('link', '-o', "$out\unsigned.apk", '-I', $androidJar,
     '--manifest', "$here\AndroidManifest.xml", '--java', "$out\gen",
-    '--min-sdk-version', '26', '--target-sdk-version', '35',
+    '--min-sdk-version', '31', '--target-sdk-version', '35',
     "$out\res.zip", "$out\gen-res.zip")
 
 Write-Host 'Compiling Java...'
 $sources = @(Get-ChildItem "$here\src", "$out\gen" -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
 Invoke-Tool 'javac' (@('--release', '11', '-nowarn', '-classpath', $androidJar, '-d', "$out\classes") + $sources)
 Invoke-Tool 'jar' @('cf', "$out\classes.jar", '-C', "$out\classes", '.')
-Invoke-Tool "$bt\d8.bat" @('--release', '--min-api', '26', '--lib', $androidJar, '--output', "$out\dex", "$out\classes.jar")
+Invoke-Tool "$bt\d8.bat" @('--release', '--min-api', '31', '--lib', $androidJar, '--output', "$out\dex", "$out\classes.jar")
 
 Write-Host 'Packaging...'
 Push-Location "$out\dex"

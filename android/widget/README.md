@@ -1,10 +1,10 @@
 # TASK-O-TRON home-screen widget (Android)
 
-A tiny Android app whose only job is a home-screen widget showing the **Today** list. It reads
+A tiny Android app (Android 12 or later) whose only job is a home-screen widget showing the **Today** list. It reads
 `/api/widget/today` from the TASK-O-TRON server (see `Services/WidgetFeed.cs`):
 
-- overdue tasks in red, today's alarm time in amber, up to 12 lines then "+N more";
-- **tap the list** → opens `/tasks?list=today`, **+** → `/tasks?new=1` (in the installed web app);
+- overdue tasks in red, today's alarm time in amber; the list scrolls when it is longer than the widget;
+- **tap a task** → opens that task, **tap the header** → `/tasks?list=today`, **+** → `/tasks?new=1` (in the installed web app);
 - **↻** refreshes now; Android refreshes it every 30 minutes on its own;
 - the last good list stays on screen when the server can't be reached (e.g. Tailscale off).
 
