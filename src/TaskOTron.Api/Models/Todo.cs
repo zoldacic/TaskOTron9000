@@ -42,4 +42,11 @@ public class Todo
     // Set on a task created by ticking off a repeating one: the id of that task. Lets un-ticking
     // remove the copy again. A plain column, not a foreign key — deleting the parent is fine.
     public int? RecurrenceParentId { get; set; }
+
+    // An alarm: a notification pushed to the user's phone/computer at this time. Local wall-clock
+    // time (the server runs in the user's own time zone), minute precision. null = no alarm.
+    public DateTime? AlarmAt { get; set; }
+
+    // True once the alarm has rung (or its time had already passed when it was set), so it rings once.
+    public bool AlarmSent { get; set; }
 }

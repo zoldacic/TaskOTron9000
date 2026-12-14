@@ -30,24 +30,29 @@ public static class RecurrenceRules
 
     /// <summary>
     /// The next task for a repeating one that was just ticked off: same title, categories, bank
-    /// account and repetition, open, with the next due date. Neither the note (usually about that
-    /// one occurrence) nor the amount is carried over: a dated task with an amount counts in the
-    /// spending report, so a copied amount would count the bill twice once the bank import brings
-    /// in the real transaction.
+    /// account and repetition, open, with the next due date (and the alarm moved along with it).
+    /// Neither the note (usually about that one occurrence) nor the amount is carried over: a dated
+    /// task with an amount counts in the spending report, so a copied amount would count the bill
+    /// twice once the bank import brings in the real transaction.
     /// </summary>
-    public static Todo CreateNext(Todo done, DateOnly today) => new()
+    public static Todo CreateNext(Todo done, DateOnly today)
     {
-        Title = done.Title,
-        Done = false,
-        Due = NextDue(done.Due, done.Recurrence, today),
-        Amount = null,
-        DateKind = DateKind.Due,
-        MainId = done.MainId,
-        BankAccountId = done.BankAccountId,
-        Categories = done.Categories.ToList(),
-        Recurrence = done.Recurrence,
-        RecurrenceParentId = done.Id,
-    };
+        var due = NextDue(done.Due, done.Recurrence, today);
+        return new()
+        {
+            Title = done.Title,
+            Done = false,
+            Due = due,
+            AlarmAt = AlarmRules.Shift(done, due),
+            Amount = null,
+            DateKind = DateKind.Due,
+            MainId = done.MainId,
+            BankAccountId = done.BankAccountId,
+            Categories = done.Categories.ToList(),
+            Recurrence = done.Recurrence,
+            RecurrenceParentId = done.Id,
+        };
+    }
 
     /// <summary>
     /// True when <paramref name="next"/> is still exactly what ticking off created, so taking the

@@ -15,7 +15,9 @@ public record TodoDto(
     string? BankAccountId,
     string? Note,
     string? DoneAt,       // ISO yyyy-MM-dd; server-stamped when completed, null while open
-    Recurrence Recurrence = Recurrence.None);
+    Recurrence Recurrence = Recurrence.None,
+    string? AlarmAt = null, // local yyyy-MM-ddTHH:mm; null = no alarm
+    bool AlarmSent = false); // the alarm has rung (or its time had passed when it was set)
 
 public record TodoWriteDto(
     string Title,
@@ -26,7 +28,8 @@ public record TodoWriteDto(
     List<string>? CatIds = null,
     string? BankAccountId = null,
     string? Note = null,
-    Recurrence Recurrence = Recurrence.None);
+    Recurrence Recurrence = Recurrence.None,
+    string? AlarmAt = null); // local yyyy-MM-ddTHH:mm; null = no alarm
 
 public record BulkDeleteDto(List<int> Ids);
 
@@ -145,3 +148,10 @@ public record ReportDto(
     List<BucketDto> Buckets,
     List<BucketDto> DailyBuckets,
     List<CategoryNetDto> CategoryBreakdown);
+
+// ---- Push notifications (alarms) ----
+// The browser's PushSubscription.toJSON() shape: { endpoint, keys: { p256dh, auth } }.
+public record PushKeysDto(string P256dh, string Auth);
+public record PushSubscriptionDto(string Endpoint, PushKeysDto? Keys);
+public record PushEndpointDto(string? Endpoint);
+public record PushTestDto(string? Endpoint, string? Title, string? Body);

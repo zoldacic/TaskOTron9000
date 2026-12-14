@@ -26,6 +26,10 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
 // Daily copies of the database (see Backup in appsettings.json): it holds the only copy of real data.
 builder.Services.AddHostedService<DatabaseBackupService>();
 
+// Task alarms: due ones are pushed to every browser that allowed notifications (Web Push).
+builder.Services.AddHttpClient<PushSender>();
+builder.Services.AddHostedService<AlarmService>();
+
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -136,6 +140,7 @@ app.MapBankAccountEndpoints();
 app.MapSavedQueryEndpoints();
 app.MapTitleDefaultEndpoints();
 app.MapTitleAliasEndpoints();
+app.MapPushEndpoints();
 app.MapImportEndpoints();
 app.MapReportEndpoints();
 app.MapBudgetEndpoints();

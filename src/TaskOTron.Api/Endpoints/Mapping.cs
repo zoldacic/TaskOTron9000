@@ -1,6 +1,7 @@
 using System.Globalization;
 using TaskOTron.Api.Dtos;
 using TaskOTron.Api.Models;
+using TaskOTron.Api.Services;
 
 namespace TaskOTron.Api.Endpoints;
 
@@ -18,7 +19,9 @@ internal static class Mapping
         t.BankAccountId,
         t.Note,
         t.DoneAt?.ToString("yyyy-MM-dd"),
-        t.Recurrence);
+        t.Recurrence,
+        t.AlarmAt?.ToString(AlarmRules.Format, CultureInfo.InvariantCulture),
+        t.AlarmSent);
 
     public static BudgetItemDto ToDto(this BudgetItem i) => new(
         i.Id,
@@ -37,6 +40,16 @@ internal static class Mapping
         b.From.ToString("yyyy-MM-dd"),
         b.To.ToString("yyyy-MM-dd"),
         b.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => i.ToDto()).ToList());
+
+    /// <summary>Parse a local yyyy-MM-ddTHH:mm alarm time (seconds allowed, and dropped); blank/null → null.</summary>
+    public static DateTime? ParseAlarm(string? iso)
+    {
+        if (string.IsNullOrWhiteSpace(iso)) return null;
+        return DateTime.TryParseExact(iso, [AlarmRules.Format, "yyyy-MM-ddTHH:mm:ss"], CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var d)
+            ? d.AddSeconds(-d.Second)
+            : throw new BadHttpRequestException($"Invalid alarm time '{iso}', expected yyyy-MM-ddTHH:mm.");
+    }
 
     /// <summary>Parse an ISO yyyy-MM-dd string to DateOnly; blank/null → null.</summary>
     public static DateOnly? ParseDate(string? iso)

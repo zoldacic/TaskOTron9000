@@ -42,8 +42,18 @@ export class App implements OnInit {
     // cookie never even asks the (gated) data endpoints, and starts fetching the moment
     // login succeeds.
     effect(() => {
-      if (this.auth.hasAccess()) void this.store.loadAll();
+      if (this.auth.hasAccess()) void this.store.loadAll().then(() => this.openLinkedTask());
     });
+  }
+
+  /** A tapped alarm notification opens the app at /?task=<id>: show that task, then tidy the address. */
+  private openLinkedTask(): void {
+    const url = new URL(location.href);
+    const id = Number(url.searchParams.get('task'));
+    if (!url.searchParams.has('task')) return;
+    url.searchParams.delete('task');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    if (Number.isInteger(id) && this.store.todos().some((t) => t.id === id)) this.store.openEdit(id);
   }
 
   ngOnInit(): void {

@@ -51,6 +51,7 @@ public static class TodoEndpoints
                 Categories = await LoadSubs(db, dto.CatIds),
                 Recurrence = RecurrenceFor(dto),
             };
+            AlarmRules.Set(t, Mapping.ParseAlarm(dto.AlarmAt), DateTime.Now);
             db.Todos.Add(t);
             await db.SaveChangesAsync();
             return Results.Created($"/api/todos/{t.Id}", t.ToDto());
@@ -81,6 +82,7 @@ public static class TodoEndpoints
             t.BankAccountId = dto.BankAccountId;
             t.Note = NormalizeNote(dto.Note);
             t.Recurrence = RecurrenceFor(dto);
+            AlarmRules.Set(t, Mapping.ParseAlarm(dto.AlarmAt), DateTime.Now);
             t.Categories.Clear();
             foreach (var s in await LoadSubs(db, dto.CatIds)) t.Categories.Add(s);
             // Done is intentionally preserved (matches the prototype's edit path).
@@ -103,7 +105,12 @@ public static class TodoEndpoints
             var next = await db.Todos.Include(x => x.Categories)
                 .Where(x => x.RecurrenceParentId == t.Id).OrderBy(x => x.Id).FirstOrDefaultAsync();
             if (t.Done && t.Recurrence != Recurrence.None && next is null)
-                db.Todos.Add(RecurrenceRules.CreateNext(t, today));
+            {
+                var copy = RecurrenceRules.CreateNext(t, today);
+                // Its alarm moves with the date; one whose time has already passed does not ring.
+                copy.AlarmSent = copy.AlarmAt is null || copy.AlarmAt <= DateTime.Now;
+                db.Todos.Add(copy);
+            }
             else if (!t.Done && next is not null && RecurrenceRules.IsUntouchedNext(t, next))
                 db.Todos.Remove(next);
 
@@ -158,6 +165,8 @@ public static class TodoEndpoints
                     Note = NormalizeNote(d.Note),
                     Categories = await LoadSubs(db, d.CatIds),
                     Recurrence = d.Recurrence,
+                    AlarmAt = Mapping.ParseAlarm(d.AlarmAt),
+                    AlarmSent = d.AlarmSent,
                 });
                 restored++;
             }

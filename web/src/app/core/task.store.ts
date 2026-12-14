@@ -36,6 +36,8 @@ export interface TaskDraft {
   note: string;
   /** How often the task comes back. Only "do it by" tasks repeat. */
   recurrence: Recurrence;
+  /** When the alarm rings, local yyyy-MM-ddTHH:mm; null = none. Only "do it by" tasks have one. */
+  alarmAt: string | null;
   /** When set (edit only), also apply this main + subs to every task whose title contains `match`. */
   applyAll: boolean;
   /** Substring "Apply to all" matches on (case-insensitive). Defaults to the full title. */
@@ -857,7 +859,7 @@ export class TaskStore {
     this.expandedMains.set(this.mainsWithSelection(catIds));
     this.taskDialog.set({
       id: null, title: '', due, mainId: this.inheritedMainId(), catIds, amountStr: '', dateKind: 'due',
-      bankAccountId: null, note: '', recurrence: 'none', applyAll: false, match: '', onlyAmount: false,
+      bankAccountId: null, note: '', recurrence: 'none', alarmAt: null, applyAll: false, match: '', onlyAmount: false,
     });
   }
   openEdit(id: number): void {
@@ -869,7 +871,7 @@ export class TaskStore {
       id, title: t.title, due: t.due, mainId: t.mainId || this.firstMainId(), catIds: [...t.catIds],
       amountStr: t.amount == null ? '' : String(t.amount), dateKind: t.dateKind ?? 'due',
       bankAccountId: t.bankAccountId ?? (t.dateKind === 'transaction' ? this.defaultAccountId() : null),
-      note: t.note ?? '', recurrence: t.recurrence ?? 'none',
+      note: t.note ?? '', recurrence: t.recurrence ?? 'none', alarmAt: t.alarmAt ?? null,
       applyAll: false, match: t.title.trim(), onlyAmount: false,
     });
   }
@@ -944,6 +946,7 @@ export class TaskStore {
       title: d.title.trim(), due: d.due, amount, dateKind: d.dateKind,
       mainId: d.mainId, catIds: d.catIds, bankAccountId: d.bankAccountId, note,
       recurrence: d.dateKind === 'due' ? d.recurrence : 'none' as const,
+      alarmAt: d.dateKind === 'due' ? d.alarmAt : null,
     };
     // Capture the "apply to all" targets from the current query before the update refreshes state.
     const targetIds = d.id != null && d.applyAll ? this.draftMatchTargets().map((t) => t.id) : [];

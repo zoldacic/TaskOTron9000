@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
 import { TaskStore } from '../core/task.store';
 import { IconComponent } from '../shared/icon.component';
 import { NoteCalcButtonComponent } from '../shared/note-calc-button.component';
@@ -6,6 +6,8 @@ import { DateInputComponent } from '../shared/date-input.component';
 import { toISO, addDays, startOfToday, dueLabel } from '../core/date-util';
 import { RECURRENCES } from '../models';
 import { fmtMoney } from '../core/money-util';
+import { alarmDate, alarmLabel, alarmPresets, alarmTime, defaultAlarm, isPast, withDate, withTime } from '../core/alarm-util';
+import { PushService } from '../core/push.service';
 
 @Component({
   selector: 'app-task-dialog',
@@ -75,6 +77,54 @@ import { fmtMoney } from '../core/money-util';
               </div>
               @if (d.recurrence !== 'none') {
                 <span class="repeat-hint">{{ store.t('dialog.task.repeatsHint') }}</span>
+              }
+            </div>
+          }
+
+          @if (d.dateKind !== 'transaction') {
+            <div class="field mt">
+              <span class="kicker"><app-icon name="bell" [size]="14" /> {{ store.t('alarm.label') }} <span class="hint">{{ store.t('dialog.task.optional') }}</span></span>
+              <div class="presets">
+                @for (p of alarmPresets(); track p.key) {
+                  <button class="btn preset" [class.on]="d.alarmAt === p.at" (click)="patch({ alarmAt: p.at })">{{ store.t(p.key) }}</button>
+                }
+                @if (!d.alarmAt) {
+                  <button class="btn preset" (click)="patch({ alarmAt: defaultAlarm(d.due) })">{{ store.t('alarm.pickTime') }}</button>
+                } @else {
+                  <button class="btn preset ghost" (click)="patch({ alarmAt: null })">{{ store.t('alarm.remove') }}</button>
+                }
+              </div>
+              @if (d.alarmAt; as a) {
+                <div class="date-row">
+                  <app-date-input [value]="alarmDate(a)" (valueChange)="patch({ alarmAt: $event ? withDate(a, $event) : null })" />
+                  <input class="input time" type="time" [value]="alarmTime(a)" [attr.aria-label]="store.t('alarm.time')"
+                         (change)="patch({ alarmAt: withTime(a, value($event)) })">
+                </div>
+                @if (rang(a)) {
+                  <span class="alarm-note">{{ store.t('alarm.rang') }}</span>
+                } @else if (isPast(a)) {
+                  <span class="alarm-warn">{{ store.t('alarm.past') }}</span>
+                } @else {
+                  <span class="alarm-note">{{ store.t('alarm.rings', { when: alarmLabel(a) }) }}</span>
+                }
+                @switch (push.state()) {
+                  @case ('unsupported') { <span class="alarm-warn">{{ store.t('alarm.unsupported') }}</span> }
+                  @case ('busy') { <span class="alarm-note">{{ store.t('alarm.busy') }}</span> }
+                  @case ('denied') { <span class="alarm-warn">{{ store.t('alarm.denied') }}</span> }
+                  @case ('off') {
+                    <span class="alarm-note">{{ store.t('alarm.off') }}</span>
+                    <button class="btn btn-secondary push-on" (click)="enablePush()">
+                      <app-icon name="bell" [size]="14" /> {{ store.t('alarm.enable') }}
+                    </button>
+                  }
+                  @case ('on') {
+                    <span class="alarm-note on">
+                      <app-icon name="check" [size]="12" /> {{ store.t('alarm.on') }}
+                      <button type="button" class="link-btn" (click)="testPush()">{{ store.t('alarm.test') }}</button>
+                      <button type="button" class="link-btn" (click)="push.disable()">{{ store.t('alarm.turnOff') }}</button>
+                    </span>
+                  }
+                }
               }
             </div>
           }
@@ -224,6 +274,11 @@ import { fmtMoney } from '../core/money-util';
     .acct { max-width: 240px; }
     .note { resize: vertical; min-height: 60px; font-family: inherit; line-height: 1.5; }
     .human { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+    .time { width: 9ch; box-sizing: content-box; font-family: var(--font-mono); }
+    .alarm-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .alarm-note.on { color: var(--color-income); }
+    .alarm-warn { display: block; margin-top: 8px; font-size: 12px; color: var(--color-amber); }
+    .push-on { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
     .repeat-hint { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
     .cat-main { font-weight: 700; font-size: 12px; margin: 10px 0 6px; }
     .req { color: var(--color-accent); }
@@ -256,9 +311,37 @@ import { fmtMoney } from '../core/money-util';
     .match-title::selection { background: var(--color-accent); color: #fff; }
   `],
 })
-export class TaskDialogComponent {
+export class TaskDialogComponent implements OnInit {
   store = inject(TaskStore);
+  push = inject(PushService);
   readonly recurrences = RECURRENCES;
+  readonly alarmDate = alarmDate;
+  readonly alarmTime = alarmTime;
+  readonly withDate = withDate;
+  readonly withTime = withTime;
+  readonly defaultAlarm = (due: string | null) => defaultAlarm(due);
+  readonly isPast = (a: string) => isPast(a);
+
+  ngOnInit(): void { void this.push.check(); }
+
+  /** Quick alarm picks, worked out when the dialog shows them (they depend on the time now). */
+  alarmPresets() { return alarmPresets(); }
+  alarmLabel(a: string): string { return alarmLabel(a, this.store.lang()); }
+
+  /** The saved task's alarm already rang and the dialog still shows that same time. */
+  rang(a: string): boolean {
+    const id = this.store.taskDialog()?.id;
+    const t = id == null ? undefined : this.store.todos().find((x) => x.id === id);
+    return !!t?.alarmSent && t.alarmAt === a;
+  }
+
+  async enablePush(): Promise<void> {
+    if (!(await this.push.enable())) this.store.notify(this.store.t('alarm.enableFailed'));
+  }
+  async testPush(): Promise<void> {
+    const ok = await this.push.test('TASK-O-TRON 9000', this.store.t('alarm.testBody'));
+    this.store.notify(this.store.t(ok ? 'alarm.testSent' : 'alarm.testFailed'));
+  }
 
   presets = computed(() => {
     const now = startOfToday();

@@ -5,6 +5,7 @@ import { Todo } from '../../models';
 import { IconComponent } from '../../shared/icon.component';
 import { dueLabel, dueTone } from '../../core/date-util';
 import { fmtMoney } from '../../core/money-util';
+import { alarmLabel } from '../../core/alarm-util';
 
 @Component({
   selector: 'app-task-row',
@@ -27,6 +28,9 @@ import { fmtMoney } from '../../core/money-util';
         <div class="title" [class.done]="todo.done"><app-title-text [text]="todo.title" /></div>
         <div class="meta">
           @if (badge()) { <span class="due" [style.color]="dueColor()">{{ badge() }}</span> }
+          @if (todo.alarmAt && !todo.alarmSent && !todo.done) {
+            <span class="alarm" [title]="store.t('row.alarm')"><app-icon name="bell" [size]="11" /> {{ alarm(todo.alarmAt) }}</span>
+          }
           @if (todo.recurrence && todo.recurrence !== 'none') {
             <span class="repeat" [title]="store.t('row.repeatsHint')">↻ {{ store.recurrenceLabel(todo.recurrence) }}</span>
           }
@@ -70,6 +74,7 @@ import { fmtMoney } from '../../core/money-util';
     .title.done { text-decoration: line-through; color: color-mix(in srgb, var(--color-text) 42%, transparent); }
     .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .note { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--muted); white-space: pre-wrap; }
+    .alarm { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--color-amber); }
     .repeat { font-family: var(--font-mono); font-size: 11px; color: var(--color-accent); }
     .due {
       display: inline-flex; align-items: center; gap: 5px;
@@ -84,6 +89,8 @@ export class TaskRowComponent {
   store = inject(TaskStore);
 
   fmt = fmtMoney;
+
+  alarm(a: string): string { return alarmLabel(a, this.store.lang()); }
 
   private isTxn(): boolean { return this.todo.dateKind === 'transaction'; }
 

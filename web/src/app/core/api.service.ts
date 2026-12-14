@@ -136,6 +136,20 @@ export class ApiService {
     return this.http.get<BudgetCompare>(`${this.base}/api/budgets/${id}/comparison`, { params });
   }
 
+  // ---- push notifications (alarms) ----
+  pushKey(): Observable<{ publicKey: string }> {
+    return this.http.get<{ publicKey: string }>(`${this.base}/api/push/key`);
+  }
+  pushSubscribe(subscription: PushSubscriptionJSON): Observable<void> {
+    return this.http.post<void>(`${this.base}/api/push/subscriptions`, subscription);
+  }
+  pushUnsubscribe(endpoint: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/api/push/unsubscribe`, { endpoint });
+  }
+  pushTest(endpoint: string, title: string, body: string): Observable<{ sent: number }> {
+    return this.http.post<{ sent: number }>(`${this.base}/api/push/test`, { endpoint, title, body });
+  }
+
   // ---- title aliases (readable names) ----
   getTitleAliases(): Observable<TitleAlias[]> {
     return this.http.get<TitleAlias[]>(`${this.base}/api/title-aliases`);

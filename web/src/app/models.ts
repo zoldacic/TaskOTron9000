@@ -18,6 +18,8 @@ export interface Todo {
   note: string | null; // free-text note; null = no note
   doneAt: string | null; // ISO yyyy-MM-dd the task was ticked off; null while open. Server-set.
   recurrence?: Recurrence; // always sent by the server; optional so fixtures can leave it out
+  alarmAt?: string | null; // local yyyy-MM-ddTHH:mm the alarm rings; null = none
+  alarmSent?: boolean; // the alarm has rung (or its time had passed when it was set)
 }
 
 export interface TodoWrite {
@@ -30,6 +32,7 @@ export interface TodoWrite {
   bankAccountId: string | null;
   note: string | null;
   recurrence: Recurrence;
+  alarmAt?: string | null; // local yyyy-MM-ddTHH:mm; null/absent = no alarm
 }
 
 /** One automatic (or manual) database backup on the server. */

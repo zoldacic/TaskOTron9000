@@ -14,6 +14,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SavedQuery> SavedQueries => Set<SavedQuery>();
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<BudgetItem> BudgetItems => Set<BudgetItem>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -94,6 +96,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
 
         b.Entity<TitleAlias>(e => e.HasKey(a => a.Match));
+        b.Entity<PushSubscription>(e => e.HasKey(s => s.Endpoint));
+        b.Entity<AppSetting>(e => e.HasKey(s => s.Key));
 
         b.Entity<TitleDefault>(e =>
         {

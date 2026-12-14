@@ -32,6 +32,20 @@ namespace TaskOTron.Api.Migrations
                     b.ToTable("BudgetItemSub");
                 });
 
+            modelBuilder.Entity("TaskOTron.Api.Models.AppSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("AppSettings");
+                });
+
             modelBuilder.Entity("TaskOTron.Api.Models.BankAccount", b =>
                 {
                     b.Property<string>("Id")
@@ -121,6 +135,27 @@ namespace TaskOTron.Api.Migrations
                     b.ToTable("Mains");
                 });
 
+            modelBuilder.Entity("TaskOTron.Api.Models.PushSubscription", b =>
+                {
+                    b.Property<string>("Endpoint")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Endpoint");
+
+                    b.ToTable("PushSubscriptions");
+                });
+
             modelBuilder.Entity("TaskOTron.Api.Models.SavedQuery", b =>
                 {
                     b.Property<string>("Id")
@@ -197,6 +232,12 @@ namespace TaskOTron.Api.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AlarmAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("AlarmSent")
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal?>("Amount")
