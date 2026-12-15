@@ -8,7 +8,7 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   selector: 'app-icon',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <svg [attr.width]="size" [attr.height]="size" viewBox="0 0 24 24" fill="none"
+    <svg [attr.width]="size" [attr.height]="size" viewBox="0 0 24 24" [attr.fill]="filled ? 'currentColor' : 'none'"
          stroke="currentColor" [attr.stroke-width]="strokeWidth"
          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       @switch (name) {
@@ -120,4 +120,6 @@ export class IconComponent {
   @Input() name!: string;
   @Input() size = 16;
   @Input() strokeWidth = 2;
+  /** Fill the shape too (e.g. a solid star for "on"). */
+  @Input() filled = false;
 }

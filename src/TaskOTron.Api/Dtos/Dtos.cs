@@ -155,3 +155,6 @@ public record PushKeysDto(string P256dh, string Auth);
 public record PushSubscriptionDto(string Endpoint, PushKeysDto? Keys);
 public record PushEndpointDto(string? Endpoint);
 public record PushTestDto(string? Endpoint, string? Title, string? Body);
+
+/// <summary>The category a new manual task starts in; both null = none chosen.</summary>
+public record NewTaskDefaultDto(string? MainId, string? SubId);

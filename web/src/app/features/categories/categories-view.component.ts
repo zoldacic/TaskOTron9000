@@ -33,10 +33,18 @@ import { SavedRulesComponent } from './saved-rules.component';
         <!-- main categories -->
         <section class="col mains">
           <div class="kicker col-kicker">{{ store.t('cat.mainCategories') }}</div>
+          <p class="default-hint"><app-icon name="star" [size]="12" [filled]="true" /> {{ store.t('cat.defaultHint') }}</p>
           @for (m of store.mains(); track m.id) {
             <div class="main-row" [class.sel]="store.selectedMain() === m.id" (click)="store.selectMain(m.id)">
-              <span class="name">{{ m.name }}</span>
+              <span class="name">{{ m.name }}@if (store.isNewTaskDefault(m.id, null)) { <span class="default-badge">{{ store.t('cat.defaultBadge') }}</span> }</span>
               <span class="sub-count">{{ store.t('cat.subsCount', { count: store.subsOf(m.id).length }) }}</span>
+              <button class="btn-icon star" [class.on]="store.isNewTaskDefault(m.id, null)"
+                      [attr.aria-pressed]="store.isNewTaskDefault(m.id, null)"
+                      [attr.aria-label]="store.t(store.isNewTaskDefault(m.id, null) ? 'cat.isDefault' : 'cat.makeDefault')"
+                      [attr.title]="store.t(store.isNewTaskDefault(m.id, null) ? 'cat.isDefault' : 'cat.makeDefault')"
+                      (click)="store.toggleNewTaskDefault(m.id, null); $event.stopPropagation()">
+                <app-icon name="star" [filled]="store.isNewTaskDefault(m.id, null)" />
+              </button>
               <button class="btn-icon" (click)="rename('main', m.id, m.name); $event.stopPropagation()" [attr.aria-label]="store.t('cat.rename')"><app-icon name="pencil" /></button>
               <button class="btn-icon danger" (click)="store.askRemoveMain(m.id); $event.stopPropagation()" [attr.aria-label]="store.t('cat.delete')"><app-icon name="trash" /></button>
             </div>
@@ -59,8 +67,15 @@ import { SavedRulesComponent } from './saved-rules.component';
               @for (s of store.subsOf(mid); track s.id) {
                 <div class="sub-row rule-1">
                   <span class="dot"></span>
-                  <span class="name">{{ s.name }}</span>
+                  <span class="name">{{ s.name }}@if (store.isNewTaskDefault(s.mainId, s.id)) { <span class="default-badge">{{ store.t('cat.defaultBadge') }}</span> }</span>
                   <span class="task-count">{{ store.t('cat.tasksCount', { count: s.taskCount }) }}</span>
+                  <button class="btn-icon star" [class.on]="store.isNewTaskDefault(s.mainId, s.id)"
+                          [attr.aria-pressed]="store.isNewTaskDefault(s.mainId, s.id)"
+                          [attr.aria-label]="store.t(store.isNewTaskDefault(s.mainId, s.id) ? 'cat.isDefault' : 'cat.makeDefault')"
+                          [attr.title]="store.t(store.isNewTaskDefault(s.mainId, s.id) ? 'cat.isDefault' : 'cat.makeDefault')"
+                          (click)="store.toggleNewTaskDefault(s.mainId, s.id)">
+                    <app-icon name="star" [filled]="store.isNewTaskDefault(s.mainId, s.id)" />
+                  </button>
                   @if (store.mains().length > 1) {
                     <button class="btn-icon" (click)="store.openMoveSub(s.id)" [attr.aria-label]="store.t('cat.move')"><app-icon name="move" /></button>
                   }
@@ -97,7 +112,7 @@ import { SavedRulesComponent } from './saved-rules.component';
     }
     .main-row.sel { border-color: var(--color-accent); background: var(--accent-fill); }
     .main-row .name { flex: 1; font-weight: 700; }
-    .sub-count, .task-count { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    .sub-count, .task-count { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
     .sub-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
     .sub-row .dot { width: 8px; height: 8px; background: var(--color-accent); flex: none; }
     .sub-row .name { flex: 1; }
@@ -105,6 +120,15 @@ import { SavedRulesComponent } from './saved-rules.component';
     .sub-add { max-width: 420px; }
     .empty { color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
     .cat-error { color: var(--color-danger); font-size: 12px; margin-top: 10px; }
+    .default-hint { display: flex; align-items: center; gap: 6px; margin: -8px 0 12px; font-size: 12px; color: var(--muted); }
+    .default-hint app-icon { color: var(--color-accent); flex: none; }
+    .star { color: var(--muted); }
+    .star.on { color: var(--color-accent); }
+    .default-badge {
+      margin-left: 8px; padding: 1px 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+      text-transform: uppercase; color: var(--color-accent); border: 1px solid var(--color-accent);
+      vertical-align: middle;
+    }
 
     @media (max-width: 760px) {
       .head { padding: 16px 16px 12px; }

@@ -59,6 +59,12 @@ export interface Categories {
   subs: Sub[];
 }
 
+/** The category a new manual task starts in (shared by all devices); both null = none chosen. */
+export interface NewTaskDefault {
+  mainId: string | null;
+  subId: string | null;
+}
+
 export interface BankAccount {
   id: string;
   name: string;

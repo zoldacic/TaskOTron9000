@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { API_BASE } from './api-base';
 import {
   AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
-  BudgetSummary, BudgetWrite, Categories, ImportCommitRow, ImportRow, Main,
+  BudgetSummary, BudgetWrite, Categories, ImportCommitRow, ImportRow, Main, NewTaskDefault,
   Report, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite,
 } from '../models';
 
@@ -160,6 +160,14 @@ export class ApiService {
   deleteTitleAlias(match: string): Observable<void> {
     const params = new HttpParams({ encoder: STRICT }).set('match', match);
     return this.http.delete<void>(`${this.base}/api/title-aliases`, { params });
+  }
+
+  // ---- settings ----
+  getNewTaskDefault(): Observable<NewTaskDefault> {
+    return this.http.get<NewTaskDefault>(`${this.base}/api/settings/new-task-default`);
+  }
+  putNewTaskDefault(value: NewTaskDefault): Observable<NewTaskDefault> {
+    return this.http.put<NewTaskDefault>(`${this.base}/api/settings/new-task-default`, value);
   }
 
   // ---- title defaults ----

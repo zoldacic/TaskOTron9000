@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import {
   AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary,
-  Categories, DateKind, ImportCommitRow, ImportRow, Main, Recurrence,
+  Categories, DateKind, ImportCommitRow, ImportRow, Main, NewTaskDefault, Recurrence,
   Report, ReportCategory, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
 } from '../models';
 import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday, isOverdue, Filter } from './todo-util';
@@ -195,6 +195,14 @@ export class TaskStore {
   readonly titleDefaults = signal<TitleDefault[]>([]);
   /** Readable names for bank texts and phone numbers (display only). */
   readonly titleAliases = signal<TitleAlias[]>([]);
+  /** As saved on the server; read it through newTaskDefault, which drops deleted categories. */
+  private readonly savedNewTaskDefault = signal<NewTaskDefault>({ mainId: null, subId: null });
+  /** The category a new manual task starts in, when no category is open in the sidebar. */
+  readonly newTaskDefault = computed<NewTaskDefault>(() => {
+    const { mainId, subId } = this.savedNewTaskDefault();
+    if (!mainId || !this.mains().some((m) => m.id === mainId)) return { mainId: null, subId: null };
+    return { mainId, subId: subId && this.subs().some((s) => s.id === subId && s.mainId === mainId) ? subId : null };
+  });
   /** The alias being created (original null) or changed. */
   readonly aliasDialog = signal<{ original: string | null; match: string; name: string; error: string | null } | null>(null);
   // One lookup per alias list, caching each title's name: rows ask for it on every render.
@@ -402,7 +410,7 @@ export class TaskStore {
   async loadAll(): Promise<void> {
     await Promise.all([
       this.refreshTodos(), this.refreshCategories(), this.refreshTitleDefaults(), this.refreshTitleAliases(),
-      this.refreshBankAccounts(), this.refreshSavedQueries(), this.refreshBudgets(),
+      this.refreshBankAccounts(), this.refreshSavedQueries(), this.refreshBudgets(), this.refreshNewTaskDefault(),
     ]);
     if (this.selectedMain() === null) this.selectedMain.set(this.mains()[0]?.id ?? null);
   }
@@ -420,6 +428,24 @@ export class TaskStore {
   }
   async refreshTitleDefaults(): Promise<void> {
     this.titleDefaults.set(await firstValueFrom(this.api.getTitleDefaults()));
+  }
+  async refreshNewTaskDefault(): Promise<void> {
+    this.savedNewTaskDefault.set(await firstValueFrom(this.api.getNewTaskDefault()));
+  }
+  /** Whether new tasks start in exactly this main (subId null) or this sub. */
+  isNewTaskDefault(mainId: string, subId: string | null): boolean {
+    const d = this.newTaskDefault();
+    return d.mainId === mainId && d.subId === subId;
+  }
+  /** Makes a main or a sub the default for new tasks; choosing the current default again clears it. */
+  async toggleNewTaskDefault(mainId: string, subId: string | null): Promise<void> {
+    const next: NewTaskDefault = this.isNewTaskDefault(mainId, subId) ? { mainId: null, subId: null } : { mainId, subId };
+    this.catError.set(null);
+    try {
+      this.savedNewTaskDefault.set(await firstValueFrom(this.api.putNewTaskDefault(next)));
+    } catch {
+      this.catError.set(this.t('cat.defaultFailed'));
+    }
   }
   async refreshTitleAliases(): Promise<void> {
     this.titleAliases.set(await firstValueFrom(this.api.getTitleAliases()));
@@ -842,14 +868,17 @@ export class TaskStore {
     });
   }
 
+  /** A new task's subs: the sub open in the sidebar, else the chosen default's sub, if any. */
   private inheritedCatIds(): string[] {
     const f = this.filter();
-    return isSmart(f) ? [] : [f];
+    if (!isSmart(f)) return [f];
+    const sub = this.newTaskDefault().subId;
+    return sub ? [sub] : [];
   }
-  /** Default main when creating a task: the filtered sub's main, else the first main. */
+  /** A new task's main: the open sub's main, else the chosen default, else the first main. */
   private inheritedMainId(): string {
     const f = this.filter();
-    return (!isSmart(f) && this.mainOfSub(f)) || this.firstMainId();
+    return (!isSmart(f) && this.mainOfSub(f)) || this.newTaskDefault().mainId || this.firstMainId();
   }
 
   openNew(): void {
