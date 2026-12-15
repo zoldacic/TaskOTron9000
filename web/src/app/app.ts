@@ -42,7 +42,14 @@ export class App implements OnInit {
     // cookie never even asks the (gated) data endpoints, and starts fetching the moment
     // login succeeds.
     effect(() => {
-      if (this.auth.hasAccess()) void this.store.loadAll().then(() => this.openLinkedTask());
+      if (this.auth.hasAccess()) void this.store.loadAll().then(() => this.openLinkedTask(new URL(location.href), true));
+    });
+    // A link opened while the installed app is already running (a widget row, a notification) may
+    // reach the open window as a launch instead of a new page load; act on it the same way. Before
+    // the data has loaded the address itself is read above, so such an early launch is skipped.
+    const queue = (window as { launchQueue?: { setConsumer(fn: (p: { targetURL?: string }) => void): void } }).launchQueue;
+    queue?.setConsumer((p) => {
+      if (p.targetURL && this.store.todos().length) this.openLinkedTask(new URL(p.targetURL), false);
     });
   }
 
@@ -50,15 +57,14 @@ export class App implements OnInit {
    * Links into the app, then tidy the address: /?task=<id> (a tapped alarm notification) opens that
    * task; /tasks?list=today (the app icon's "Today" shortcut) shows that list; ?new=1 starts a task.
    */
-  private openLinkedTask(): void {
-    const url = new URL(location.href);
+  private openLinkedTask(url: URL, tidy: boolean): void {
     const p = url.searchParams;
     if (!p.has('task') && !p.has('list') && !p.has('new')) return;
     const id = Number(p.get('task'));
     const list = p.get('list');
     const isNew = p.has('new');
     for (const k of ['task', 'list', 'new']) p.delete(k);
-    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    if (tidy) history.replaceState(history.state, '', url.pathname + url.search + url.hash);
     if (list && ['all', 'today', 'upcoming', 'done'].includes(list)) this.store.pickFilter(list);
     if (Number.isInteger(id) && id > 0 && this.store.todos().some((t) => t.id === id)) this.store.openEdit(id);
     else if (isNew) this.store.openNew();
