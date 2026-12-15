@@ -189,6 +189,14 @@ public class TodayWidget extends AppWidgetProvider {
         }
     }
 
+    private static String ownVersionName(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
     private static void failed(Context c, Exception e) {
         String why = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
         Log.w(TAG, "Request failed", e);
@@ -231,6 +239,7 @@ public class TodayWidget extends AppWidgetProvider {
             : p.getBoolean("ok", false) ? c.getString(R.string.updated, time)
             : at == 0 ? c.getString(R.string.never)
             : c.getString(R.string.offline, time);
+        status += " · v" + ownVersionName(c); // shows at a glance that an update arrived
         String error = p.getString("error", null);
         if (!updating && !p.getBoolean("ok", false) && error != null) status += "\n" + error;
         views.setTextViewText(R.id.status, status);
