@@ -5,7 +5,8 @@
   looked for under %LOCALAPPDATA%\Android (see README.md). The server address is not in git: pass
   -ServerUrl once, or put  serverUrl=https://...  in local.properties next to this script.
 
-  Output: build\taskotron-widget.apk
+  Output: build\taskotron-widget.apk, also published with a version.json to release\, where the
+  server offers it to installed widgets as an update (GET /api/widget/app, /api/widget/app.apk).
 #>
 param([string]$ServerUrl)
 
@@ -84,4 +85,15 @@ Invoke-Tool "$bt\apksigner.bat" @('sign', '--ks', $keystore, '--ks-pass', 'pass:
     '--key-pass', 'pass:android', '--out', $apk, "$out\aligned.apk")
 Invoke-Tool "$bt\apksigner.bat" @('verify', $apk)
 
-Write-Host "Built $apk for $ServerUrl"
+# Publish for the widget's self-update: the APK first, then the version that announces it.
+$manifest = [xml](Get-Content "$here\AndroidManifest.xml" -Raw)
+$ns = 'http://schemas.android.com/apk/res/android'
+$code = [int]$manifest.manifest.GetAttribute('versionCode', $ns)
+$name = $manifest.manifest.GetAttribute('versionName', $ns)
+$release = Join-Path $here 'release'
+New-Item -ItemType Directory -Force $release | Out-Null
+Copy-Item $apk (Join-Path $release 'taskotron-widget.apk') -Force
+Set-Content -Path (Join-Path $release 'version.json') -Encoding ascii -NoNewline -Value (
+    @{ versionCode = $code; versionName = $name } | ConvertTo-Json -Compress)
+
+Write-Host "Built $apk (version $name, code $code) for $ServerUrl"

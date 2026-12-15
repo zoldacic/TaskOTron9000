@@ -36,3 +36,13 @@ Bump `versionCode` in `AndroidManifest.xml` for each new release.
 Copy the APK over (e.g. `tailscale file cp android\widget\build\taskotron-widget.apk <phone>:`),
 open it, allow "install unknown apps" for the app you opened it from, install. Then long-press the
 home screen → Widgets → **TASK-O-TRON · Today**.
+
+## Updates
+
+Once installed, the widget updates itself. `build.ps1` also publishes each build to `release\`
+(gitignored), where the server offers it: `GET /api/widget/app` gives `{ versionCode, versionName }`
+and `/api/widget/app.apk` the file (set `Widget:ReleaseDir` to serve another folder). On each
+refresh the widget checks the version; when the server has a newer one it shows
+"⬆ Widget 1.x is available · tap to update". Tapping downloads it and opens Android's install
+screen. The first time, Android asks to let TASK-O-TRON Widget install apps. Bump `versionCode` in
+`AndroidManifest.xml` for every build, or the widget won't see it as newer.

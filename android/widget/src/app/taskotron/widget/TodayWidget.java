@@ -87,6 +87,7 @@ public class TodayWidget extends AppWidgetProvider {
         new Thread(() -> {
             try {
                 call(app, "GET", "/api/widget/today");
+                checkForUpdate(app);
             } catch (Exception e) {
                 failed(app, e);
             } finally {
@@ -152,6 +153,42 @@ public class TodayWidget extends AppWidgetProvider {
         }
     }
 
+    /** Asks which widget version the server offers; the widget shows an update line when it is newer. */
+    private static void checkForUpdate(Context c) {
+        try {
+            HttpURLConnection http = (HttpURLConnection) new URL(serverUrl(c) + "/api/widget/app").openConnection();
+            http.setConnectTimeout(TIMEOUT_MS);
+            http.setReadTimeout(TIMEOUT_MS);
+            http.setUseCaches(false);
+            try {
+                if (http.getResponseCode() != 200) return; // nothing published
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                try (InputStream in = http.getInputStream()) {
+                    byte[] buf = new byte[1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                JSONObject v = new JSONObject(out.toString("UTF-8"));
+                prefs(c).edit()
+                    .putLong("latestCode", v.getLong("versionCode"))
+                    .putString("latestName", v.optString("versionName"))
+                    .apply();
+            } finally {
+                http.disconnect();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Update check failed", e); // the task list matters more; try again next refresh
+        }
+    }
+
+    private static long ownVersion(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).getLongVersionCode();
+        } catch (Exception e) {
+            return Long.MAX_VALUE;
+        }
+    }
+
     private static void failed(Context c, Exception e) {
         String why = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
         Log.w(TAG, "Request failed", e);
@@ -197,6 +234,14 @@ public class TodayWidget extends AppWidgetProvider {
         String error = p.getString("error", null);
         if (!updating && !p.getBoolean("ok", false) && error != null) status += "\n" + error;
         views.setTextViewText(R.id.status, status);
+
+        boolean update = p.getLong("latestCode", 0) > ownVersion(c);
+        views.setViewVisibility(R.id.update, update ? View.VISIBLE : View.GONE);
+        if (update) {
+            views.setTextViewText(R.id.update, c.getString(R.string.update_available, p.getString("latestName", "")));
+            views.setOnClickPendingIntent(R.id.update, PendingIntent.getActivity(c, 6,
+                new Intent(c, UpdateActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        }
 
         views.setOnClickPendingIntent(android.R.id.background, open(c, "/tasks?list=today", 1));
         views.setOnClickPendingIntent(R.id.add, open(c, "/tasks?new=1", 2));

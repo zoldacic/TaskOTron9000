@@ -13,4 +13,10 @@
     <string name="refresh">Refresh</string>
     <string name="done">Mark as done</string>
     <string name="tomorrow">Tomorrow</string>
+    <string name="update_available">⬆ Widget %1$s is available · tap to update</string>
+    <string name="update_title">Update widget</string>
+    <string name="update_downloading">Downloading the new version…</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_allow">Allow TASK-O-TRON Widget to install apps (only needed once), then come back here.</string>
+    <string name="update_failed">Update failed: %1$s</string>
 </resources>

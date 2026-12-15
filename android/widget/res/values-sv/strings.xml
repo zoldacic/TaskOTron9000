@@ -13,4 +13,10 @@
     <string name="refresh">Uppdatera</string>
     <string name="done">Markera som klar</string>
     <string name="tomorrow">Imorgon</string>
+    <string name="update_available">⬆ Widget %1$s finns · tryck för att uppdatera</string>
+    <string name="update_title">Uppdatera widgeten</string>
+    <string name="update_downloading">Hämtar den nya versionen…</string>
+    <string name="update_installing">Installerar…</string>
+    <string name="update_allow">Tillåt TASK-O-TRON Widget att installera appar (behövs bara en gång) och kom sedan tillbaka hit.</string>
+    <string name="update_failed">Uppdateringen misslyckades: %1$s</string>
 </resources>
