@@ -11,4 +11,5 @@
     <string name="never">Can\'t reach the server. Is Tailscale on?</string>
     <string name="add">New task</string>
     <string name="refresh">Refresh</string>
+    <string name="done">Mark as done</string>
 </resources>

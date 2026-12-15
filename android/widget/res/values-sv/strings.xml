@@ -11,4 +11,5 @@
     <string name="never">Når inte servern. Är Tailscale på?</string>
     <string name="add">Ny uppgift</string>
     <string name="refresh">Uppdatera</string>
+    <string name="done">Markera som klar</string>
 </resources>

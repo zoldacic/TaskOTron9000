@@ -95,26 +95,7 @@ public static class TodoEndpoints
         {
             var t = await db.Todos.Include(x => x.Categories).FirstOrDefaultAsync(x => x.Id == id);
             if (t is null) return Results.NotFound();
-            t.Done = !t.Done;
-            // Stamp the completion day (server-local, like the client's "today"); clear it on reopen.
-            var today = DateOnly.FromDateTime(DateTime.Now);
-            t.DoneAt = t.Done ? today : null;
-
-            // A repeating task: ticking it off brings in the next one (once — not again if it is
-            // ticked, unticked and ticked); unticking takes that copy back if it is unchanged.
-            var next = await db.Todos.Include(x => x.Categories)
-                .Where(x => x.RecurrenceParentId == t.Id).OrderBy(x => x.Id).FirstOrDefaultAsync();
-            if (t.Done && t.Recurrence != Recurrence.None && next is null)
-            {
-                var copy = RecurrenceRules.CreateNext(t, today);
-                // Its alarm moves with the date; one whose time has already passed does not ring.
-                copy.AlarmSent = copy.AlarmAt is null || copy.AlarmAt <= DateTime.Now;
-                db.Todos.Add(copy);
-            }
-            else if (!t.Done && next is not null && RecurrenceRules.IsUntouchedNext(t, next))
-                db.Todos.Remove(next);
-
-            await db.SaveChangesAsync();
+            await SetDoneAsync(db, t, !t.Done);
             return Results.Ok(t.ToDto());
         });
 
@@ -242,4 +223,32 @@ public static class TodoEndpoints
     // Only "do it by" tasks repeat: a bank transaction is a fixed past date.
     private static Recurrence RecurrenceFor(TodoWriteDto dto) =>
         dto.DateKind == DateKind.Due ? dto.Recurrence : Recurrence.None;
+
+    /// <summary>
+    /// Ticks a task off or reopens it, and saves. Shared by the app's toggle and the phone
+    /// widget's "done". <paramref name="t"/> must be tracked and include its categories.
+    /// </summary>
+    internal static async Task SetDoneAsync(AppDbContext db, Todo t, bool done)
+    {
+        t.Done = done;
+        // Stamp the completion day (server-local, like the client's "today"); clear it on reopen.
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        t.DoneAt = t.Done ? today : null;
+
+        // A repeating task: ticking it off brings in the next one (once — not again if it is
+        // ticked, unticked and ticked); unticking takes that copy back if it is unchanged.
+        var next = await db.Todos.Include(x => x.Categories)
+            .Where(x => x.RecurrenceParentId == t.Id).OrderBy(x => x.Id).FirstOrDefaultAsync();
+        if (t.Done && t.Recurrence != Recurrence.None && next is null)
+        {
+            var copy = RecurrenceRules.CreateNext(t, today);
+            // Its alarm moves with the date; one whose time has already passed does not ring.
+            copy.AlarmSent = copy.AlarmAt is null || copy.AlarmAt <= DateTime.Now;
+            db.Todos.Add(copy);
+        }
+        else if (!t.Done && next is not null && RecurrenceRules.IsUntouchedNext(t, next))
+            db.Todos.Remove(next);
+
+        await db.SaveChangesAsync();
+    }
 }

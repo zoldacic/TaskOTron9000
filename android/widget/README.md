@@ -4,8 +4,8 @@ A tiny Android app (Android 12 or later) whose only job is a home-screen widget 
 `/api/widget/today` from the TASK-O-TRON server (see `Services/WidgetFeed.cs`):
 
 - overdue tasks in red, today's alarm time in amber; the list scrolls when it is longer than the widget;
-- **tap a task** → opens that task, **tap the header** → `/tasks?list=today`, **+** → `/tasks?new=1` (in the installed web app);
-- **↻** refreshes now; Android refreshes it every 30 minutes on its own;
+- **tap the circle** → ticks the task off (POST `/api/widget/tasks/{id}/done`), **tap a task** → opens it, **tap the header** → `/tasks?list=today`, **+** → `/tasks?new=1` (in the installed web app);
+- **↻** refreshes now; it also refreshes every 30 minutes, just after midnight and when one of today's alarms is due;
 - the last good list stays on screen when the server can't be reached (e.g. Tailscale off).
 
 Plain Java, no Gradle and no Android Studio: `build.ps1` drives `aapt2`, `javac`, `d8`, `zipalign`

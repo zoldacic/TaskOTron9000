@@ -1,5 +1,6 @@
 package app.taskotron.widget;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -12,6 +13,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.format.DateFormat;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.StrikethroughSpan;
 import android.util.Log;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -25,26 +27,41 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Home-screen widget with TASK-O-TRON's Today list, read from the server's /api/widget/today feed.
- * Android refreshes it every 30 minutes; the refresh button does it at once. The last good feed is
- * kept, so the widget still shows something while the server (or Tailscale) is unreachable.
+ * Each task has a checkbox that ticks it off on the server. The list refreshes every 30 minutes,
+ * just after midnight, when one of today's alarms is due, and on the refresh button. The last good
+ * feed is kept, so the widget still shows something while the server (or Tailscale) is unreachable.
  */
 public class TodayWidget extends AppWidgetProvider {
     static final String ACTION_REFRESH = "app.taskotron.widget.REFRESH";
+    static final String ACTION_DONE = "app.taskotron.widget.DONE";
+    static final String EXTRA_TASK = "task";
 
+    private static final String TAG = "TaskOTronWidget";
     private static final String PREFS = "feed";
     private static final int OVERDUE = 0xFFFF99A4;
     private static final int ALARM = 0xFFFFC857;
+    private static final int MUTED = 0xFF8A8A8A;
     private static final int TIMEOUT_MS = 10_000;
+    /** Android delivers inexact alarms within a window; ten minutes is the shortest it honors. */
+    private static final long WAKE_WINDOW_MS = 10 * 60_000;
 
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (ACTION_REFRESH.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             refresh(context);
+        } else if (ACTION_DONE.equals(action)) {
+            markDone(context, intent.getLongExtra(EXTRA_TASK, -1));
         } else {
             super.onReceive(context, intent);
         }
@@ -55,31 +72,62 @@ public class TodayWidget extends AppWidgetProvider {
         refresh(context);
     }
 
+    @Override
+    public void onDisabled(Context context) {
+        context.getSystemService(AlarmManager.class).cancel(wakeIntent(context));
+    }
+
     private void refresh(Context context) {
         final Context app = context.getApplicationContext();
         if (widgetIds(app).length == 0) return;
-        final PendingResult pending = goAsync();
+        final PendingResult result = goAsync();
         render(app, true);
         new Thread(() -> {
             try {
-                fetch(app);
+                call(app, "GET", "/api/widget/today");
             } catch (Exception e) {
-                String why = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
-                Log.w("TaskOTronWidget", "Fetch failed", e);
-                prefs(app).edit().putBoolean("ok", false).putString("error", why).apply();
+                failed(app, e);
             } finally {
                 render(app, false);
-                pending.finish();
+                scheduleNextWake(app);
+                result.finish();
             }
         }).start();
     }
 
-    private static void fetch(Context c) throws IOException, JSONException {
+    /** Ticks a task off: shown as done at once, then sent; the server answers with the new list. */
+    private void markDone(Context context, final long id) {
+        final Context app = context.getApplicationContext();
+        if (id < 0 || widgetIds(app).length == 0) return;
+        final PendingResult result = goAsync();
+        setPending(app, id, true);
+        render(app, false);
+        new Thread(() -> {
+            try {
+                call(app, "POST", "/api/widget/tasks/" + id + "/done");
+            } catch (Exception e) {
+                failed(app, e);
+            } finally {
+                setPending(app, id, false);
+                render(app, false);
+                scheduleNextWake(app);
+                result.finish();
+            }
+        }).start();
+    }
+
+    /** Calls a widget endpoint that answers with the feed, and keeps that feed. */
+    private static void call(Context c, String method, String path) throws IOException, JSONException {
         String lang = "sv".equals(c.getResources().getConfiguration().getLocales().get(0).getLanguage()) ? "sv" : "en";
-        HttpURLConnection http = (HttpURLConnection) new URL(serverUrl(c) + "/api/widget/today?lang=" + lang).openConnection();
+        HttpURLConnection http = (HttpURLConnection) new URL(serverUrl(c) + path + "?lang=" + lang).openConnection();
+        http.setRequestMethod(method);
         http.setConnectTimeout(TIMEOUT_MS);
         http.setReadTimeout(TIMEOUT_MS);
         http.setUseCaches(false);
+        if ("POST".equals(method)) {
+            http.setDoOutput(true);
+            http.setFixedLengthStreamingMode(0);
+        }
         try {
             int code = http.getResponseCode();
             if (code != 200) throw new IOException("HTTP " + code);
@@ -102,6 +150,12 @@ public class TodayWidget extends AppWidgetProvider {
         }
     }
 
+    private static void failed(Context c, Exception e) {
+        String why = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        Log.w(TAG, "Request failed", e);
+        prefs(c).edit().putBoolean("ok", false).putString("error", why).apply();
+    }
+
     private static void render(Context c, boolean updating) {
         SharedPreferences p = prefs(c);
         RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget_today);
@@ -116,7 +170,7 @@ public class TodayWidget extends AppWidgetProvider {
                 summary = feed.getString("summary");
                 JSONArray tasks = feed.getJSONArray("tasks");
                 count = tasks.length();
-                list = items(c, tasks);
+                list = items(c, tasks, isToday(feed), pending(c));
             } catch (JSONException ignored) {
                 // A stored feed that no longer parses is shown as "Loading…" until the next fetch.
             }
@@ -124,7 +178,7 @@ public class TodayWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.summary, summary);
         if (list != null) views.setRemoteAdapter(R.id.list, list);
         views.setViewVisibility(R.id.list, count == 0 ? View.INVISIBLE : View.VISIBLE);
-        // A tapped task fills in its own address (see items) and OpenActivity opens it.
+        // A tapped row fills in either its address or its "done" (see items); OpenActivity acts on it.
         views.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(c, 4,
             new Intent(c, OpenActivity.class), PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
 
@@ -140,35 +194,102 @@ public class TodayWidget extends AppWidgetProvider {
 
         views.setOnClickPendingIntent(android.R.id.background, open(c, "/tasks?list=today", 1));
         views.setOnClickPendingIntent(R.id.add, open(c, "/tasks?new=1", 2));
-        Intent refresh = new Intent(c, TodayWidget.class).setAction(ACTION_REFRESH);
-        views.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(
-            c, 3, refresh, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        views.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 3,
+            new Intent(c, TodayWidget.class).setAction(ACTION_REFRESH),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
 
         AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, TodayWidget.class), views);
     }
 
-    /** One scrollable row per task: overdue tasks in red, today's alarm time in amber. */
-    private static RemoteViews.RemoteCollectionItems items(Context c, JSONArray tasks) throws JSONException {
+    /**
+     * One scrollable row per task: a checkbox, then the title (red when overdue) and today's alarm
+     * time (amber, grey once it has passed). A task being ticked off shows checked and struck through.
+     */
+    private static RemoteViews.RemoteCollectionItems items(Context c, JSONArray tasks, boolean today, Set<String> pending)
+        throws JSONException {
         RemoteViews.RemoteCollectionItems.Builder list = new RemoteViews.RemoteCollectionItems.Builder()
             .setHasStableIds(true)
             .setViewTypeCount(1);
+        LocalTime now = LocalTime.now();
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject t = tasks.getJSONObject(i);
-            SpannableStringBuilder s = new SpannableStringBuilder("• ").append(t.getString("title"));
-            if (t.optBoolean("overdue")) color(s, 0, OVERDUE);
-            if (!t.isNull("alarm")) {
-                s.append("  ");
-                int alarm = s.length();
-                s.append("⏰ ").append(t.getString("alarm"));
-                color(s, alarm, ALARM);
+            long id = t.getLong("id");
+            boolean ticking = pending.contains(Long.toString(id));
+
+            SpannableStringBuilder s = new SpannableStringBuilder(t.getString("title"));
+            if (ticking) {
+                s.setSpan(new StrikethroughSpan(), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                color(s, 0, MUTED);
+            } else if (t.optBoolean("overdue")) {
+                color(s, 0, OVERDUE);
             }
+            if (!t.isNull("alarm")) {
+                String alarm = t.getString("alarm");
+                s.append("  ");
+                int from = s.length();
+                s.append("⏰ ").append(alarm);
+                color(s, from, ticking || (today && !now.isBefore(parseTime(alarm))) ? MUTED : ALARM);
+            }
+
             RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.widget_item);
             row.setTextViewText(R.id.item, s);
-            long id = t.getLong("id");
+            row.setImageViewResource(R.id.check, ticking ? R.drawable.ic_checked : R.drawable.ic_unchecked);
             row.setOnClickFillInIntent(R.id.item, new Intent().setData(Uri.parse(serverUrl(c) + "/tasks?task=" + id)));
+            row.setOnClickFillInIntent(R.id.check, new Intent().putExtra(EXTRA_TASK, id));
             list.addItem(id, row);
         }
         return list.build();
+    }
+
+    /**
+     * Wakes the widget for the next moment its list changes without anyone touching it: just after
+     * midnight (a new day) or when one of today's alarms is due. Inexact, so it costs no battery.
+     */
+    private static void scheduleNextWake(Context c) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime next = LocalDate.now().plusDays(1).atTime(0, 1);
+        String json = prefs(c).getString("json", null);
+        if (json != null) {
+            try {
+                JSONObject feed = new JSONObject(json);
+                JSONArray tasks = feed.getJSONArray("tasks");
+                if (isToday(feed)) {
+                    for (int i = 0; i < tasks.length(); i++) {
+                        JSONObject t = tasks.getJSONObject(i);
+                        if (t.isNull("alarm")) continue;
+                        LocalDateTime ring = LocalDate.now().atTime(parseTime(t.getString("alarm")));
+                        if (ring.isAfter(now) && ring.isBefore(next)) next = ring;
+                    }
+                }
+            } catch (Exception ignored) {
+                // No usable feed: the midnight wake still comes.
+            }
+        }
+        long when = next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        c.getSystemService(AlarmManager.class).setWindow(AlarmManager.RTC, when, WAKE_WINDOW_MS, wakeIntent(c));
+    }
+
+    private static PendingIntent wakeIntent(Context c) {
+        return PendingIntent.getBroadcast(c, 5, new Intent(c, TodayWidget.class).setAction(ACTION_REFRESH),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static boolean isToday(JSONObject feed) {
+        return LocalDate.now().toString().equals(feed.optString("date"));
+    }
+
+    private static LocalTime parseTime(String hhmm) {
+        return LocalTime.parse(hhmm);
+    }
+
+    private static synchronized Set<String> pending(Context c) {
+        return new HashSet<>(prefs(c).getStringSet("pending", new HashSet<>()));
+    }
+
+    private static synchronized void setPending(Context c, long id, boolean on) {
+        Set<String> ids = pending(c);
+        if (on) ids.add(Long.toString(id)); else ids.remove(Long.toString(id));
+        prefs(c).edit().putStringSet("pending", ids).apply();
     }
 
     private static void color(SpannableStringBuilder s, int start, int argb) {
