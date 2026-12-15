@@ -38,9 +38,9 @@ public static class WidgetEndpoints
 
     private static async Task<WidgetFeedDto> FeedAsync(AppDbContext db, string? lang)
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var tomorrow = DateOnly.FromDateTime(DateTime.Now).AddDays(1);
         var todos = await db.Todos.AsNoTracking()
-            .Where(t => !t.Done && t.Due != null && t.Due <= today).ToListAsync();
+            .Where(t => !t.Done && t.Due != null && t.Due <= tomorrow).ToListAsync();
         return WidgetFeed.Build(todos, DateTime.Now, lang?.ToLowerInvariant() == "sv" ? "sv" : "en");
     }
 }

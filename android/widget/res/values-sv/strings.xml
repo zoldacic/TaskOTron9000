@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">TASK-O-TRON Widget</string>
     <string name="widget_name">TASK-O-TRON · Idag</string>
-    <string name="widget_description">Dagens uppgifter från TASK-O-TRON 9000</string>
+    <string name="widget_description">Dagens och morgondagens uppgifter från TASK-O-TRON 9000</string>
     <string name="title">Idag</string>
     <string name="loading">Laddar…</string>
     <string name="updating">Uppdaterar…</string>
@@ -12,4 +12,5 @@
     <string name="add">Ny uppgift</string>
     <string name="refresh">Uppdatera</string>
     <string name="done">Markera som klar</string>
+    <string name="tomorrow">Imorgon</string>
 </resources>

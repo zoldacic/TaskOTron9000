@@ -36,8 +36,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Home-screen widget with TASK-O-TRON's Today list, read from the server's /api/widget/today feed.
- * Each task has a checkbox that ticks it off on the server. The list refreshes every 30 minutes,
+ * Home-screen widget with TASK-O-TRON's Today list and, under a heading, tomorrow's tasks, read from
+ * the server's /api/widget/today feed. Each task has a checkbox that ticks it off on the server. The list refreshes every 30 minutes,
  * just after midnight, when one of today's alarms is due, and on the refresh button. The last good
  * feed is kept, so the widget still shows something while the server (or Tailscale) is unreachable.
  */
@@ -51,6 +51,8 @@ public class TodayWidget extends AppWidgetProvider {
     private static final int OVERDUE = 0xFFFF99A4;
     private static final int ALARM = 0xFFFFC857;
     private static final int MUTED = 0xFF8A8A8A;
+    /** Stable id of the "Tomorrow" heading row; task ids are always positive. */
+    private static final long HEADER_ID = -1;
     private static final int TIMEOUT_MS = 10_000;
     /** Android delivers inexact alarms within a window; ten minutes is the shortest it honors. */
     private static final long WAKE_WINDOW_MS = 10 * 60_000;
@@ -169,8 +171,12 @@ public class TodayWidget extends AppWidgetProvider {
                 JSONObject feed = new JSONObject(json);
                 summary = feed.getString("summary");
                 JSONArray tasks = feed.getJSONArray("tasks");
-                count = tasks.length();
-                list = items(c, tasks, isToday(feed), pending(c));
+                // A feed from before tomorrow was added, or one fetched yesterday whose "tomorrow"
+                // is now today's list again (it is refetched just after midnight), shows no heading.
+                JSONArray tomorrow = isToday(feed) ? feed.optJSONArray("tomorrow") : null;
+                if (tomorrow == null) tomorrow = new JSONArray();
+                count = tasks.length() + tomorrow.length();
+                list = items(c, tasks, tomorrow, isToday(feed), pending(c));
             } catch (JSONException ignored) {
                 // A stored feed that no longer parses is shown as "Loading…" until the next fetch.
             }
@@ -202,14 +208,28 @@ public class TodayWidget extends AppWidgetProvider {
     }
 
     /**
-     * One scrollable row per task: a checkbox, then the title (red when overdue) and today's alarm
-     * time (amber, grey once it has passed). A task being ticked off shows checked and struck through.
+     * One scrollable row per task: a checkbox, then the title (red when overdue) and the alarm time
+     * (amber; today's turn grey once they have passed). A task being ticked off shows checked and
+     * struck through. Tomorrow's tasks follow under a "Tomorrow" heading.
      */
-    private static RemoteViews.RemoteCollectionItems items(Context c, JSONArray tasks, boolean today, Set<String> pending)
-        throws JSONException {
+    private static RemoteViews.RemoteCollectionItems items(Context c, JSONArray tasks, JSONArray tomorrow,
+        boolean today, Set<String> pending) throws JSONException {
         RemoteViews.RemoteCollectionItems.Builder list = new RemoteViews.RemoteCollectionItems.Builder()
             .setHasStableIds(true)
-            .setViewTypeCount(1);
+            .setViewTypeCount(2);
+        addTasks(c, list, tasks, today, pending);
+        if (tomorrow.length() > 0) {
+            RemoteViews header = new RemoteViews(c.getPackageName(), R.layout.widget_header);
+            header.setTextViewText(R.id.header, c.getString(R.string.tomorrow));
+            list.addItem(HEADER_ID, header);
+            addTasks(c, list, tomorrow, false, pending);
+        }
+        return list.build();
+    }
+
+    /** Adds task rows; alarms only turn grey as passed when the rows are today's ("today"). */
+    private static void addTasks(Context c, RemoteViews.RemoteCollectionItems.Builder list, JSONArray tasks,
+        boolean today, Set<String> pending) throws JSONException {
         LocalTime now = LocalTime.now();
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject t = tasks.getJSONObject(i);
@@ -238,7 +258,6 @@ public class TodayWidget extends AppWidgetProvider {
             row.setOnClickFillInIntent(R.id.check, new Intent().putExtra(EXTRA_TASK, id));
             list.addItem(id, row);
         }
-        return list.build();
     }
 
     /**
