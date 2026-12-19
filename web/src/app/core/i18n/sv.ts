@@ -197,6 +197,7 @@ export const sv: Record<TranslationKey, string> = {
   'instances.unmark': 'Markera {when} som inte klar',
   'instances.failed': 'Kunde inte spara det tillfället.',
   'row.repeatsHint': 'När du bockar av den här skapas nästa',
+  'row.slotLater': 'Inte än: kommer efter den öppna',
   'row.alarm': 'Alarm',
   'alarm.label': 'Alarm',
   'alarm.pickTime': 'Välj tid…',

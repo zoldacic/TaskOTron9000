@@ -20,6 +20,7 @@ import { itemAmount, parseNum, plannedIn, plannedOut, plannedTotal } from './bud
 import { toISO, addDays, startOfToday, diffDays, pastDayLabel } from './date-util';
 import { parseVoiceCommand } from './voice-command';
 import { addRepeatTime, nextRepeatAlarm } from './alarm-util';
+import { TodaySlot, todaySlots } from './today-slots';
 import { SpeechService } from './speech.service';
 import { I18nService } from './i18n/i18n.service';
 import { TranslationKey } from './i18n/en';
@@ -353,7 +354,7 @@ export class TaskStore {
     const q = this.activeQuery();
     const list = q
       ? this.todos().filter((t) => matchesQuery(t, q, this.aliasOf(t.title)))
-      : this.todos().filter((t) => matches(t, this.filter()));
+      : this.todos().filter((t) => matches(t, this.filter()) || (this.filter() === 'today' && this.todaySlots().has(t.id)));
     return sortTodos(list);
   });
 
@@ -363,8 +364,11 @@ export class TaskStore {
   // `filter` / `activeQuery` so the landing view always shows the real picture, whatever the
   // task list is filtered to.
   readonly overdueTodos = computed(() => sortTodos(this.todos().filter(isOverdue)));
-  readonly dueTodayTodos = computed(() => sortTodos(this.todos().filter(isDueToday)));
-  readonly comingTodos = computed(() => sortTodos(this.todos().filter(isComing)));
+  // A task that comes back at set times of day belongs to today while today has its times, even
+  // once the open one is tomorrow's.
+  readonly todaySlots = computed(() => todaySlots(this.todos()));
+  readonly dueTodayTodos = computed(() => sortTodos(this.todos().filter((t) => isDueToday(t) || this.todaySlots().has(t.id))));
+  readonly comingTodos = computed(() => sortTodos(this.todos().filter((t) => isComing(t) && !this.todaySlots().has(t.id))));
   readonly doneTodayTodos = computed(() => sortTodos(this.todos().filter(isDoneToday)));
   readonly doneYesterdayTodos = computed(() => sortTodos(this.todos().filter(isDoneYesterday)));
 
@@ -945,6 +949,16 @@ export class TaskStore {
     } catch {
       this.notify(this.t('instances.failed'));
     }
+  }
+  /** Ticks one of today's times off on a task's row, or takes the tick back. */
+  async toggleSlot(id: number, slot: TodaySlot): Promise<void> {
+    if (slot.later) return;
+    try {
+      await firstValueFrom(this.api.setInstance(id, { due: toISO(startOfToday()), time: slot.time, done: !slot.done }));
+    } catch {
+      this.notify(this.t('instances.failed'));
+    }
+    await this.refreshTodos();
   }
   /** "Monthly" etc. for a repetition, in the app's language. */
   recurrenceLabel(r: Recurrence): string { return this.t(RECURRENCE_KEYS[r]); }

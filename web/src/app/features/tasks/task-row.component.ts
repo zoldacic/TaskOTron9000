@@ -24,6 +24,7 @@ import { alarmLabel } from '../../core/alarm-util';
         </button>
       }
 
+      <div class="body">
       <button class="main" (click)="store.selecting() ? store.toggleSelected(todo.id) : store.openEdit(todo.id)">
         <div class="title" [class.done]="todo.done"><app-title-text [text]="todo.title" /></div>
         <div class="meta">
@@ -46,6 +47,20 @@ import { alarmLabel } from '../../core/alarm-util';
         </div>
         @if (todo.note) { <div class="note">{{ todo.note }}</div> }
       </button>
+      @if (slots(); as list) {
+        <div class="slots">
+          @for (s of list; track s.time) {
+            <button type="button" class="slot" [class.done]="s.done" [class.current]="s.current" [disabled]="s.later"
+                    [attr.aria-pressed]="s.done"
+                    [attr.aria-label]="store.t(s.done ? 'instances.unmark' : 'instances.mark', { when: s.time })"
+                    [title]="s.later ? store.t('row.slotLater') : ''"
+                    (click)="store.toggleSlot(todo.id, s)">
+              <span class="box">@if (s.done) { <app-icon name="check" [size]="10" /> }</span>{{ s.time }}
+            </button>
+          }
+        </div>
+      }
+      </div>
 
       @if (todo.amount != null) {
         <span class="amount" [style.color]="todo.amount >= 0 ? 'var(--color-income)' : 'var(--color-danger)'">
@@ -69,13 +84,26 @@ import { alarmLabel } from '../../core/alarm-util';
     .check.select { border-radius: 5px; }
     .check.select.on { border-color: var(--color-accent); background: var(--color-accent); box-shadow: 0 0 10px -2px var(--color-accent); }
     .row.selected { background: var(--accent-fill); }
-    .main { flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; cursor: pointer; padding: 0; color: inherit; }
+    .body { flex: 1; min-width: 0; }
+    .main { display: block; width: 100%; text-align: left; background: transparent; border: 0; cursor: pointer; padding: 0; color: inherit; }
     .title { font-size: 15px; line-height: 1.3; }
     .title.done { text-decoration: line-through; color: color-mix(in srgb, var(--color-text) 42%, transparent); }
     .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .note { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--muted); white-space: pre-wrap; }
     .alarm { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--color-amber); }
     .repeat { font-family: var(--font-mono); font-size: 11px; color: var(--color-accent); }
+    .slots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .slot {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; cursor: pointer;
+      font-family: var(--font-mono); font-size: 12px; color: var(--color-text);
+      background: transparent; border: 1px solid var(--color-divider); border-radius: 4px;
+    }
+    .slot:hover:not(:disabled) { background: var(--tint-hover); }
+    .slot:disabled { cursor: default; opacity: .45; }
+    .slot.current { border-color: var(--color-accent); }
+    .slot .box { width: 12px; height: 12px; display: grid; place-items: center; border: 1.5px solid var(--color-divider); color: #fff; }
+    .slot.done { color: var(--muted); }
+    .slot.done .box { border-color: var(--color-accent); background: var(--color-accent); }
     .due {
       display: inline-flex; align-items: center; gap: 5px;
       font-family: var(--font-mono); font-size: 11px; font-weight: 700;
@@ -91,6 +119,9 @@ export class TaskRowComponent {
   fmt = fmtMoney;
 
   alarm(a: string): string { return alarmLabel(a, this.store.lang()); }
+
+  /** Today's times, for a task that comes back several times a day; null for any other. */
+  slots() { return this.store.todaySlots().get(this.todo.id) ?? null; }
 
   private isTxn(): boolean { return this.todo.dateKind === 'transaction'; }
 

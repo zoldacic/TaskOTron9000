@@ -62,6 +62,18 @@ describe('repeating task occurrences', () => {
     expect(store.taskDialog()?.id).toBe(2);
   });
 
+  it('keeps a several-times-a-day task in today while today has its times, and ticks one off from the row', async () => {
+    const tomorrow = toISO(addDays(startOfToday(), 1));
+    todos = [{ ...pills(1), due: tomorrow, alarmAt: tomorrow + 'T08:00' }, { ...pills(5, true), alarmAt: today + 'T08:00' }];
+    await store.refreshTodos();
+    expect(store.dueTodayTodos().map((t) => t.id)).toEqual([1]);
+    expect(store.comingTodos()).toEqual([]);
+    const slots = store.todaySlots().get(1)!;
+    expect(slots.map((s) => [s.time, s.done])).toEqual([['08:00', true], ['20:00', false]]);
+    await store.toggleSlot(1, slots[1]);
+    expect(api.setInstance).toHaveBeenCalledWith(1, { due: today, time: '20:00', done: true });
+  });
+
   it('says so when it could not be saved', async () => {
     store.openEdit(1);
     api.setInstance.mockReturnValueOnce(throwError(() => new Error('down')));

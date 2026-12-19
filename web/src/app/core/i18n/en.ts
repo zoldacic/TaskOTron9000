@@ -197,6 +197,7 @@ export const en = {
   'instances.unmark': 'Mark {when} as not done',
   'instances.failed': 'Could not save that occurrence.',
   'row.repeatsHint': 'Ticking this off creates the next one',
+  'row.slotLater': 'Not yet: comes after the open one',
   'row.alarm': 'Alarm',
   'alarm.label': 'Alarm',
   'alarm.pickTime': 'Pick a time…',
