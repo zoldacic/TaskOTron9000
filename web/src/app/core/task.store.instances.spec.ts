@@ -39,7 +39,7 @@ describe('repeating task occurrences', () => {
     await vi.waitFor(() => expect(store.instances()).not.toBeNull());
     expect(store.instanceDays().map((d) => [d.label, d.items.map((i) => i.time)])).toEqual([
       ['Today', ['08:00']],
-      ['Yesterday', ['20:00', '08:00']],
+      ['Yesterday', ['08:00', '20:00']],
     ]);
   });
 

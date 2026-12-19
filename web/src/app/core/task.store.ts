@@ -921,6 +921,8 @@ export class TaskStore {
       if (last?.due === i.due) last.items.push(i);
       else days.push({ due: i.due, label: pastDayLabel(i.due, this.lang()), items: [i] });
     }
+    // Newest day first, but its times in the order of the day.
+    for (const d of days) d.items.sort((x, y) => (x.time ?? '').localeCompare(y.time ?? ''));
     return days;
   });
   async loadInstances(id: number): Promise<void> {

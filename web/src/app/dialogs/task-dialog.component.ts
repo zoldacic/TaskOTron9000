@@ -89,10 +89,9 @@ import { PushService } from '../core/push.service';
                     <app-icon name="plus" [size]="12" /> {{ store.t('dialog.task.addTime') }}
                   </button>
                 </div>
-                <span class="repeat-hint">{{ store.t(d.repeatTimes.length ? 'dialog.task.timesHint' : 'dialog.task.onceADayHint') }}</span>
-              }
-              @if (d.recurrence !== 'none') {
-                <span class="repeat-hint">{{ store.t('dialog.task.repeatsHint') }}</span>
+                @if (!d.repeatTimes.length) {
+                  <span class="repeat-hint">{{ store.t('dialog.task.onceADayHint') }}</span>
+                }
               }
             </div>
           }
