@@ -1597,6 +1597,27 @@ export class TaskStore {
     const c = this.importCat();
     if (c) this.importCat.set({ ...c, note });
   }
+  /**
+   * Adds a subcategory under a main while categorizing an import row, and selects it for the row.
+   * A name that main already has (any case) just selects that one. Returns false if it failed.
+   */
+  async addImportSub(mainId: string, name: string): Promise<boolean> {
+    const n = name.trim();
+    if (!n || !this.importCat()) return false;
+    const existing = this.subsOf(mainId).find((s) => s.name.trim().toLowerCase() === n.toLowerCase());
+    let id = existing?.id;
+    if (!id) {
+      try {
+        id = (await firstValueFrom(this.api.addSub(mainId, n))).id;
+        await this.refreshCategories();
+      } catch {
+        this.notify(this.t('import.newSubFailed'));
+        return false;
+      }
+    }
+    if (!this.importCat()?.catIds.includes(id)) this.toggleImportCat(id);
+    return true;
+  }
   toggleImportCat(id: string): void {
     const c = this.importCat();
     if (!c) return;

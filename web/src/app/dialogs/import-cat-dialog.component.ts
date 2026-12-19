@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { TaskStore } from '../core/task.store';
 import { sameAmount } from '../core/title-rules';
 import { fmtMoney } from '../core/money-util';
@@ -52,6 +52,16 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
                 @for (s of store.subsOf(m.id); track s.id) {
                   <button class="chip" [class.on]="c.catIds.includes(s.id)" (click)="store.toggleImportCat(s.id)">{{ s.name }}</button>
                 }
+                @if (addingTo() === m.id) {
+                  <input #subName class="input new-sub" autofocus [disabled]="saving()"
+                         [placeholder]="store.t('import.newSubPlaceholder', { main: m.name })"
+                         [attr.aria-label]="store.t('import.newSubPlaceholder', { main: m.name })"
+                         (keydown.enter)="addSub(m.id, subName.value)" (keydown.escape)="$event.stopPropagation(); addingTo.set(null)"
+                         (blur)="subName.value.trim() || addingTo.set(null)">
+                } @else {
+                  <button class="chip ghost" [attr.aria-label]="store.t('import.newSubFor', { main: m.name })"
+                          (click)="addingTo.set(m.id)">+ {{ store.t('import.newSub') }}</button>
+                }
               </div>
             }
           </div>
@@ -103,6 +113,9 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
     .hint { text-transform: none; letter-spacing: 0; color: var(--muted-strong); }
     .cat-main { font-weight: 700; font-size: 12px; margin: 10px 0 6px; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip.ghost { border-style: dashed; color: var(--muted); }
+    .chip.ghost:hover { color: var(--text); border-color: var(--color-accent-400); }
+    .new-sub { width: 220px; padding: 4px 8px; font-size: 13px; }
     .chip.main.on { border-color: var(--color-accent); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
     .note { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
     .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; cursor: pointer; }
@@ -137,6 +150,24 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
 })
 export class ImportCatDialogComponent {
   store = inject(TaskStore);
+  /** The main whose "+ New" subcategory field is open, if any. */
+  readonly addingTo = signal<string | null>(null);
+  readonly saving = signal(false);
+
+  constructor() {
+    // A field left open on one row should not greet the next.
+    effect(() => { if (!this.store.importCat()) this.addingTo.set(null); });
+  }
+
+  async addSub(mainId: string, name: string): Promise<void> {
+    if (!name.trim() || this.saving()) return;
+    this.saving.set(true);
+    try {
+      if (await this.store.addImportSub(mainId, name)) this.addingTo.set(null);
+    } finally {
+      this.saving.set(false);
+    }
+  }
   readonly voice = inject(ImportVoiceController);
 
   /** How many import rows contain the current match substring (drives the "apply to all" count). */
