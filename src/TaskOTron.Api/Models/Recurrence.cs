@@ -11,4 +11,6 @@ public enum Recurrence
     Monthly,
     Quarterly,
     Yearly,
+    // Stored as a number, so a new value goes last whatever order the app shows them in.
+    Daily,
 }

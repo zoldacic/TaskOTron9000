@@ -272,6 +272,9 @@ namespace TaskOTron.Api.Migrations
                     b.Property<int?>("RecurrenceParentId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("RepeatTimes")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("TEXT");

@@ -32,6 +32,29 @@ export function withTime(a: string, hhmm: string): string {
   return /^\d{2}:\d{2}$/.test(hhmm) ? `${alarmDate(a)}T${hhmm}` : a;
 }
 
+/** A time of day added to a daily task's times: HH:mm, sorted, no repeats. A malformed one is ignored. */
+export function addRepeatTime(times: readonly string[], hhmm: string): string[] {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m || +m[1] > 23 || +m[2] > 59) return [...times];
+  const t = `${pad(+m[1])}:${m[2]}`;
+  return [...new Set([...times, t])].sort();
+}
+
+/**
+ * Where a several-times-a-day task's alarm starts: the first of its times still ahead on its day
+ * (today if it has none, or if that day is gone), else the first time the next day.
+ */
+export function nextRepeatAlarm(times: readonly string[], due: string | null, now: Date = new Date()): string | null {
+  if (!times.length) return null;
+  const today = toISO(now);
+  const day = due && due > today ? due : today;
+  const sorted = [...times].sort();
+  for (const t of sorted) if (!isPast(`${day}T${t}`, now)) return `${day}T${t}`;
+  const next = parseAlarm(`${day}T00:00`);
+  next.setDate(next.getDate() + 1);
+  return `${toISO(next)}T${sorted[0]}`;
+}
+
 /** True when the alarm's minute has already come (so it would never ring). */
 export function isPast(a: string, now: Date = new Date()): boolean {
   return parseAlarm(a).getTime() <= now.getTime();

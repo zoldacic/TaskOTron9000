@@ -21,7 +21,8 @@ internal static class Mapping
         t.DoneAt?.ToString("yyyy-MM-dd"),
         t.Recurrence,
         t.AlarmAt?.ToString(AlarmRules.Format, CultureInfo.InvariantCulture),
-        t.AlarmSent);
+        t.AlarmSent,
+        RecurrenceRules.Times(t.RepeatTimes).Select(x => x.ToString("HH:mm", CultureInfo.InvariantCulture)).ToList());
 
     public static BudgetItemDto ToDto(this BudgetItem i) => new(
         i.Id,
@@ -49,6 +50,23 @@ internal static class Mapping
             DateTimeStyles.None, out var d)
             ? d.AddSeconds(-d.Second)
             : throw new BadHttpRequestException($"Invalid alarm time '{iso}', expected yyyy-MM-ddTHH:mm.");
+    }
+
+    /// <summary>
+    /// A daily task's times of day ("8:00", "14:30") as stored: "HH:mm", sorted, no repeats,
+    /// comma-separated; null when there are none. Only a daily task keeps them.
+    /// </summary>
+    public static string? ParseRepeatTimes(Recurrence recurrence, IEnumerable<string>? times)
+    {
+        if (recurrence != Recurrence.Daily || times is null) return null;
+        var parsed = new SortedSet<TimeOnly>();
+        foreach (var s in times)
+        {
+            if (!TimeOnly.TryParseExact(s?.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t))
+                throw new BadHttpRequestException($"Invalid time of day '{s}', expected HH:mm.");
+            parsed.Add(t);
+        }
+        return parsed.Count == 0 ? null : string.Join(",", parsed.Select(t => t.ToString("HH:mm", CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Parse an ISO yyyy-MM-dd string to DateOnly; blank/null → null.</summary>

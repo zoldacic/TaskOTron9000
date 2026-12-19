@@ -2,8 +2,8 @@
 
 export type DateKind = 'due' | 'transaction';
 /** How often a "do it by" task comes back; ticking it off creates the next one (server-side). */
-export type Recurrence = 'none' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
-export const RECURRENCES: readonly Recurrence[] = ['none', 'weekly', 'monthly', 'quarterly', 'yearly'];
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+export const RECURRENCES: readonly Recurrence[] = ['none', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
 
 export interface Todo {
   id: number;
@@ -20,6 +20,7 @@ export interface Todo {
   recurrence?: Recurrence; // always sent by the server; optional so fixtures can leave it out
   alarmAt?: string | null; // local yyyy-MM-ddTHH:mm the alarm rings; null = none
   alarmSent?: boolean; // the alarm has rung (or its time had passed when it was set)
+  repeatTimes?: string[]; // daily task: comes back at each of these HH:mm (sorted); empty = once a day
 }
 
 export interface TodoWrite {
@@ -33,6 +34,7 @@ export interface TodoWrite {
   note: string | null;
   recurrence: Recurrence;
   alarmAt?: string | null; // local yyyy-MM-ddTHH:mm; null/absent = no alarm
+  repeatTimes?: string[]; // only kept for 'daily'
 }
 
 /** One automatic (or manual) database backup on the server. */

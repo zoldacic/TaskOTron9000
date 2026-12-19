@@ -151,6 +151,30 @@ public class RecurrenceEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Daily_times_are_tidied_kept_only_for_daily_and_carried_to_the_next_one()
+    {
+        var res = await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto("RECURRING TEST BILL", "2030-01-25", null,
+            DateKind.Due, await AnyMain(), Recurrence: Recurrence.Daily, AlarmAt: "2030-01-25T08:00",
+            RepeatTimes: ["20:00", "8:00", "14:00", "08:00"]), Json);
+        var t = (await res.Content.ReadFromJsonAsync<TodoDto>(Json))!;
+        Assert.Equal(Recurrence.Daily, t.Recurrence);
+        Assert.Equal(["08:00", "14:00", "20:00"], t.RepeatTimes);
+
+        await Toggle(t.Id);
+        var next = (await Bills())[1];
+        Assert.Equal("2030-01-25T14:00", next.AlarmAt); // the next time, the same day
+        Assert.Equal("2030-01-25", next.Due);
+        Assert.Equal(["08:00", "14:00", "20:00"], next.RepeatTimes);
+
+        var weekly = new TodoWriteDto(t.Title, t.Due, null, DateKind.Due, t.MainId, Recurrence: Recurrence.Weekly, RepeatTimes: ["09:00"]);
+        var saved = await (await _http.PutAsJsonAsync($"/api/todos/{t.Id}", weekly, Json)).Content.ReadFromJsonAsync<TodoDto>(Json);
+        Assert.Empty(saved!.RepeatTimes!);
+
+        var bad = new TodoWriteDto(t.Title, t.Due, null, DateKind.Due, t.MainId, Recurrence: Recurrence.Daily, RepeatTimes: ["25:99"]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsJsonAsync($"/api/todos/{t.Id}", bad, Json)).StatusCode);
+    }
+
+    [Fact]
     public async Task Editing_can_turn_repetition_on_and_off()
     {
         var t = await Create(Recurrence.None);

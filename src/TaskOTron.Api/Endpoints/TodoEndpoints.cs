@@ -50,6 +50,7 @@ public static class TodoEndpoints
                 Note = NormalizeNote(dto.Note),
                 Categories = await LoadSubs(db, dto.CatIds),
                 Recurrence = RecurrenceFor(dto),
+                RepeatTimes = Mapping.ParseRepeatTimes(RecurrenceFor(dto), dto.RepeatTimes),
             };
             AlarmRules.Set(t, Mapping.ParseAlarm(dto.AlarmAt), DateTime.Now);
             db.Todos.Add(t);
@@ -82,6 +83,7 @@ public static class TodoEndpoints
             t.BankAccountId = dto.BankAccountId;
             t.Note = NormalizeNote(dto.Note);
             t.Recurrence = RecurrenceFor(dto);
+            t.RepeatTimes = Mapping.ParseRepeatTimes(t.Recurrence, dto.RepeatTimes);
             AlarmRules.Set(t, Mapping.ParseAlarm(dto.AlarmAt), DateTime.Now);
             t.Categories.Clear();
             foreach (var s in await LoadSubs(db, dto.CatIds)) t.Categories.Add(s);
@@ -146,6 +148,7 @@ public static class TodoEndpoints
                     Note = NormalizeNote(d.Note),
                     Categories = await LoadSubs(db, d.CatIds),
                     Recurrence = d.Recurrence,
+                    RepeatTimes = Mapping.ParseRepeatTimes(d.Recurrence, d.RepeatTimes),
                     AlarmAt = Mapping.ParseAlarm(d.AlarmAt),
                     AlarmSent = d.AlarmSent,
                 });
@@ -241,7 +244,7 @@ public static class TodoEndpoints
             .Where(x => x.RecurrenceParentId == t.Id).OrderBy(x => x.Id).FirstOrDefaultAsync();
         if (t.Done && t.Recurrence != Recurrence.None && next is null)
         {
-            var copy = RecurrenceRules.CreateNext(t, today);
+            var copy = RecurrenceRules.CreateNext(t, DateTime.Now);
             // Its alarm moves with the date; one whose time has already passed does not ring.
             copy.AlarmSent = copy.AlarmAt is null || copy.AlarmAt <= DateTime.Now;
             db.Todos.Add(copy);

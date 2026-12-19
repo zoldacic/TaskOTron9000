@@ -84,7 +84,8 @@ public class TodoRestoreTests : IDisposable
         foreach (var g in gone)
         {
             var t = after.Single(x => x.Id == g.Id);
-            Assert.Equal(g with { CatIds = null! }, t with { CatIds = null! });
+            Assert.Equal(g with { CatIds = null!, RepeatTimes = null }, t with { CatIds = null!, RepeatTimes = null });
+            Assert.Equal(g.RepeatTimes, t.RepeatTimes);
             Assert.Equal(g.CatIds.Order(), t.CatIds.Order());
         }
     }

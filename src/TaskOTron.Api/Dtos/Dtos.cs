@@ -17,7 +17,8 @@ public record TodoDto(
     string? DoneAt,       // ISO yyyy-MM-dd; server-stamped when completed, null while open
     Recurrence Recurrence = Recurrence.None,
     string? AlarmAt = null, // local yyyy-MM-ddTHH:mm; null = no alarm
-    bool AlarmSent = false); // the alarm has rung (or its time had passed when it was set)
+    bool AlarmSent = false, // the alarm has rung (or its time had passed when it was set)
+    List<string>? RepeatTimes = null); // daily task's times of day, HH:mm sorted; empty = once a day
 
 public record TodoWriteDto(
     string Title,
@@ -29,7 +30,8 @@ public record TodoWriteDto(
     string? BankAccountId = null,
     string? Note = null,
     Recurrence Recurrence = Recurrence.None,
-    string? AlarmAt = null); // local yyyy-MM-ddTHH:mm; null = no alarm
+    string? AlarmAt = null, // local yyyy-MM-ddTHH:mm; null = no alarm
+    List<string>? RepeatTimes = null); // only for Daily: comes back at each of these HH:mm times
 
 public record BulkDeleteDto(List<int> Ids);
 

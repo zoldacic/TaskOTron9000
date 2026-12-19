@@ -19,6 +19,7 @@ import { drillCategory } from './report-drill';
 import { itemAmount, parseNum, plannedIn, plannedOut, plannedTotal } from './budget-util';
 import { toISO, addDays, startOfToday, diffDays } from './date-util';
 import { parseVoiceCommand } from './voice-command';
+import { addRepeatTime, nextRepeatAlarm } from './alarm-util';
 import { SpeechService } from './speech.service';
 import { I18nService } from './i18n/i18n.service';
 import { TranslationKey } from './i18n/en';
@@ -38,6 +39,8 @@ export interface TaskDraft {
   recurrence: Recurrence;
   /** When the alarm rings, local yyyy-MM-ddTHH:mm; null = none. Only "do it by" tasks have one. */
   alarmAt: string | null;
+  /** A daily task's times of day (HH:mm, sorted): it comes back at each. Empty = once a day. */
+  repeatTimes: string[];
   /** When set (edit only), also apply this main + subs to every task whose title contains `match`. */
   applyAll: boolean;
   /** Substring "Apply to all" matches on (case-insensitive). Defaults to the full title. */
@@ -119,7 +122,7 @@ const EXPORT_LABELS = [
   'mainCategory', 'subcategories', 'bankAccount', 'note', 'done', 'yes', 'uncategorized', 'empty',
 ] as const;
 const RECURRENCE_KEYS = {
-  none: 'recurrence.none', weekly: 'recurrence.weekly', monthly: 'recurrence.monthly',
+  none: 'recurrence.none', daily: 'recurrence.daily', weekly: 'recurrence.weekly', monthly: 'recurrence.monthly',
   quarterly: 'recurrence.quarterly', yearly: 'recurrence.yearly',
 } as const;
 /** Marks an import row's categories as chosen by the user (dialog or voice). */
@@ -888,7 +891,7 @@ export class TaskStore {
     this.expandedMains.set(this.mainsWithSelection(catIds));
     this.taskDialog.set({
       id: null, title: '', due, mainId: this.inheritedMainId(), catIds, amountStr: '', dateKind: 'due',
-      bankAccountId: null, note: '', recurrence: 'none', alarmAt: null, applyAll: false, match: '', onlyAmount: false,
+      bankAccountId: null, note: '', recurrence: 'none', alarmAt: null, repeatTimes: [], applyAll: false, match: '', onlyAmount: false,
     });
   }
   openEdit(id: number): void {
@@ -901,11 +904,35 @@ export class TaskStore {
       amountStr: t.amount == null ? '' : String(t.amount), dateKind: t.dateKind ?? 'due',
       bankAccountId: t.bankAccountId ?? (t.dateKind === 'transaction' ? this.defaultAccountId() : null),
       note: t.note ?? '', recurrence: t.recurrence ?? 'none', alarmAt: t.alarmAt ?? null,
+      repeatTimes: [...(t.repeatTimes ?? [])],
       applyAll: false, match: t.title.trim(), onlyAmount: false,
     });
   }
   /** "Monthly" etc. for a repetition, in the app's language. */
   recurrenceLabel(r: Recurrence): string { return this.t(RECURRENCE_KEYS[r]); }
+  /** "Daily 08:00 · 14:00" for a task that comes back several times a day, else as recurrenceLabel. */
+  repeatLabel(t: Pick<Todo, 'recurrence' | 'repeatTimes'>): string {
+    const r = t.recurrence ?? 'none';
+    const times = r === 'daily' ? (t.repeatTimes ?? []) : [];
+    return times.length ? `${this.recurrenceLabel(r)} ${times.join(' · ')}` : this.recurrenceLabel(r);
+  }
+  /**
+   * Adds a time of day to the daily task in the dialog. A task with no alarm yet gets one at the
+   * first of its times still ahead, so it shows (and rings) when it is next due; while the alarm
+   * is still that automatic one it follows the times. An alarm the user picked stays.
+   */
+  addRepeatTime(hhmm: string): void {
+    const d = this.taskDialog();
+    if (!d) return;
+    const repeatTimes = addRepeatTime(d.repeatTimes, hhmm);
+    const automatic = !d.alarmAt || (d.repeatTimes.length > 0 && d.alarmAt === nextRepeatAlarm(d.repeatTimes, d.due));
+    const alarmAt = automatic ? nextRepeatAlarm(repeatTimes, d.due) : d.alarmAt;
+    this.updateDialog({ repeatTimes, alarmAt, due: d.due ?? alarmAt?.slice(0, 10) ?? null });
+  }
+  removeRepeatTime(hhmm: string): void {
+    const d = this.taskDialog();
+    if (d) this.updateDialog({ repeatTimes: d.repeatTimes.filter((t) => t !== hhmm) });
+  }
   isMainExpanded(id: string): boolean { return this.expandedMains().has(id); }
   toggleMainExpand(id: string): void {
     const next = new Set(this.expandedMains());
@@ -976,6 +1003,7 @@ export class TaskStore {
       mainId: d.mainId, catIds: d.catIds, bankAccountId: d.bankAccountId, note,
       recurrence: d.dateKind === 'due' ? d.recurrence : 'none' as const,
       alarmAt: d.dateKind === 'due' ? d.alarmAt : null,
+      repeatTimes: d.dateKind === 'due' && d.recurrence === 'daily' ? d.repeatTimes : [],
     };
     // Capture the "apply to all" targets from the current query before the update refreshes state.
     const targetIds = d.id != null && d.applyAll ? this.draftMatchTargets().map((t) => t.id) : [];

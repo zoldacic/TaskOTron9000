@@ -32,7 +32,7 @@ import { alarmLabel } from '../../core/alarm-util';
             <span class="alarm" [title]="store.t('row.alarm')"><app-icon name="bell" [size]="11" /> {{ alarm(todo.alarmAt) }}</span>
           }
           @if (todo.recurrence && todo.recurrence !== 'none') {
-            <span class="repeat" [title]="store.t('row.repeatsHint')">↻ {{ store.recurrenceLabel(todo.recurrence) }}</span>
+            <span class="repeat" [title]="store.t('row.repeatsHint')">↻ {{ store.repeatLabel(todo) }}</span>
           }
           @if (store.accountName(todo.bankAccountId); as acct) {
             <span class="tag tag-account"><app-icon name="upload" [size]="11" /> {{ acct }}</span>

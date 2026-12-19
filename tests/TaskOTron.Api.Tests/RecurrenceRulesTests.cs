@@ -75,4 +75,53 @@ public class RecurrenceRulesTests
         ticked.Done = true;
         Assert.False(RecurrenceRules.IsUntouchedNext(bill, ticked));
     }
+
+    [Fact]
+    public void Daily_steps_one_day_and_catches_up_to_today()
+    {
+        Assert.Equal(D(2026, 12, 13), RecurrenceRules.NextDue(D(2026, 12, 12), Recurrence.Daily, Today));
+        Assert.Equal(D(2026, 12, 12), RecurrenceRules.NextDue(D(2026, 12, 1), Recurrence.Daily, Today));
+    }
+
+    private static Todo Pills(DateTime? alarm, DateOnly? due = null) => new()
+    {
+        Id = 3, Title = "Pills", Done = true, Due = due ?? DateOnly.FromDateTime(alarm!.Value), MainId = "m",
+        Recurrence = Recurrence.Daily, RepeatTimes = "08:00,14:00,20:00", AlarmAt = alarm,
+    };
+
+    [Theory]
+    // Ticked on time: the next time the same day; after the last, tomorrow's first.
+    [InlineData("2026-12-12T08:00", "2026-12-12T08:05", "2026-12-12T14:00")]
+    [InlineData("2026-12-12T20:00", "2026-12-12T20:10", "2026-12-13T08:00")]
+    // Ticked early: still the time after the one ticked off.
+    [InlineData("2026-12-12T14:00", "2026-12-12T09:00", "2026-12-12T20:00")]
+    // Ticked late: the times gone by are skipped, no overdue copies.
+    [InlineData("2026-12-12T08:00", "2026-12-12T15:00", "2026-12-12T20:00")]
+    [InlineData("2026-12-10T08:00", "2026-12-12T07:00", "2026-12-12T08:00")]
+    public void Several_times_a_day_comes_back_at_the_next_time(string alarm, string now, string expected)
+    {
+        var next = RecurrenceRules.CreateNext(Pills(DateTime.Parse(alarm)), DateTime.Parse(now));
+        Assert.Equal(DateTime.Parse(expected), next.AlarmAt);
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Parse(expected)), next.Due);
+        Assert.Equal("08:00,14:00,20:00", next.RepeatTimes);
+        Assert.Equal(Recurrence.Daily, next.Recurrence);
+    }
+
+    [Fact]
+    public void Several_times_a_day_without_an_alarm_starts_from_the_first_time_of_its_day()
+    {
+        var next = RecurrenceRules.CreateNext(Pills(null, D(2026, 12, 13)), new DateTime(2026, 12, 12, 21, 0, 0));
+        Assert.Equal(new DateTime(2026, 12, 13, 8, 0, 0), next.AlarmAt);
+    }
+
+    [Fact]
+    public void Once_a_day_keeps_the_alarm_time()
+    {
+        var t = new Todo { Id = 1, Title = "Walk", Done = true, Due = Today, MainId = "m", Recurrence = Recurrence.Daily,
+            AlarmAt = Today.ToDateTime(new TimeOnly(18, 30)) };
+        var next = RecurrenceRules.CreateNext(t, Today.ToDateTime(new TimeOnly(19, 0)));
+        Assert.Equal(Today.AddDays(1), next.Due);
+        Assert.Equal(Today.AddDays(1).ToDateTime(new TimeOnly(18, 30)), next.AlarmAt);
+        Assert.Null(next.RepeatTimes);
+    }
 }

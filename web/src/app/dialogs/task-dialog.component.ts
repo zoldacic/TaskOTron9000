@@ -75,6 +75,22 @@ import { PushService } from '../core/push.service';
                   </button>
                 }
               </div>
+              @if (d.recurrence === 'daily') {
+                <div class="times">
+                  <span class="times-label">{{ store.t('dialog.task.times') }}</span>
+                  @for (t of d.repeatTimes; track t) {
+                    <span class="time-chip">{{ t }}
+                      <button type="button" class="chip-x" [attr.aria-label]="store.t('dialog.task.removeTime', { time: t })"
+                              (click)="store.removeRepeatTime(t)">×</button>
+                    </span>
+                  }
+                  <input #newTime class="input time" type="time" value="08:00" [attr.aria-label]="store.t('dialog.task.newTime')">
+                  <button type="button" class="btn preset" (click)="store.addRepeatTime(newTime.value)">
+                    <app-icon name="plus" [size]="12" /> {{ store.t('dialog.task.addTime') }}
+                  </button>
+                </div>
+                <span class="repeat-hint">{{ store.t(d.repeatTimes.length ? 'dialog.task.timesHint' : 'dialog.task.onceADayHint') }}</span>
+              }
               @if (d.recurrence !== 'none') {
                 <span class="repeat-hint">{{ store.t('dialog.task.repeatsHint') }}</span>
               }
@@ -280,6 +296,15 @@ import { PushService } from '../core/push.service';
     .alarm-warn { display: block; margin-top: 8px; font-size: 12px; color: var(--color-amber); }
     .push-on { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
     .repeat-hint { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+    .times-label { font-size: 12px; color: var(--muted-strong); margin-right: 4px; }
+    .time-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 8px;
+      font-family: var(--font-mono); font-size: 12px; color: var(--color-accent-400);
+      background: var(--tint-surface); border: 1px solid var(--color-divider);
+    }
+    .chip-x { background: none; border: 0; padding: 0 4px; color: var(--muted); font-size: 14px; line-height: 1; cursor: pointer; }
+    .chip-x:hover { color: var(--text); }
     .cat-main { font-weight: 700; font-size: 12px; margin: 10px 0 6px; }
     .req { color: var(--color-accent); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
