@@ -47,6 +47,17 @@ export function dueLabel(iso: string, lang: Lang = 'en'): string {
   return monthDay(d, lang);
 }
 
+/**
+ * A day an occurrence was due, for ticking it off afterwards: Today, Yesterday, then
+ * "Wed, Dec 16". A day ahead (ticked early) reads as dueLabel.
+ */
+export function pastDayLabel(iso: string, lang: Lang = 'en'): string {
+  const n = diffDays(iso);
+  if (n >= 0) return dueLabel(iso, lang);
+  if (n === -1) return DICT[lang]['date.yesterday'];
+  return new Intl.DateTimeFormat(localeOf(lang), { weekday: 'short', month: 'short', day: 'numeric' }).format(parseISO(iso));
+}
+
 export type DueTone = 'muted' | 'over' | 'today';
 
 export function dueTone(iso: string, done: boolean): DueTone {

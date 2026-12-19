@@ -47,6 +47,10 @@ public class Todo
     // remove the copy again. A plain column, not a foreign key — deleting the parent is fine.
     public int? RecurrenceParentId { get; set; }
 
+    // Every task of one repeating series (the first task, its copies, and occurrences ticked off
+    // afterwards) carries the first task's id; the first task itself may leave it null.
+    public int? SeriesId { get; set; }
+
     // An alarm: a notification pushed to the user's phone/computer at this time. Local wall-clock
     // time (the server runs in the user's own time zone), minute precision. null = no alarm.
     public DateTime? AlarmAt { get; set; }

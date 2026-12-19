@@ -97,6 +97,29 @@ import { PushService } from '../core/push.service';
             </div>
           }
 
+          @if (d.id != null && store.instanceDays().length) {
+            <div class="field mt">
+              <span class="kicker">{{ store.t('instances.title') }} <span class="hint">{{ store.t('instances.hint') }}</span></span>
+              <div class="inst-list" [class.flat]="!store.instanceDays()[0].items[0].time">
+                @for (day of store.instanceDays(); track day.due) {
+                  <div class="inst-day">
+                    @if (day.items[0].time) { <span class="inst-label">{{ day.label }}</span> }
+                    @for (i of day.items; track i.time) {
+                      <button type="button" class="inst" [class.done]="i.done" [class.current]="i.current"
+                              [attr.aria-pressed]="i.done"
+                              [attr.aria-label]="store.t(i.done ? 'instances.unmark' : 'instances.mark', { when: day.label + (i.time ? ' ' + i.time : '') })"
+                              [title]="i.current ? store.t('instances.current') : ''"
+                              (click)="store.toggleInstance(i)">
+                        <span class="box">@if (i.done) { <app-icon name="check" [size]="12" /> }</span>
+                        {{ i.time ?? day.label }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
           @if (d.dateKind !== 'transaction') {
             <div class="field mt">
               <span class="kicker"><app-icon name="bell" [size]="14" /> {{ store.t('alarm.label') }} <span class="hint">{{ store.t('dialog.task.optional') }}</span></span>
@@ -305,6 +328,23 @@ import { PushService } from '../core/push.service';
     }
     .chip-x { background: none; border: 0; padding: 0 4px; color: var(--muted); font-size: 14px; line-height: 1; cursor: pointer; }
     .chip-x:hover { color: var(--text); }
+    .inst-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .inst-list.flat { flex-direction: row; flex-wrap: wrap; }
+    .inst-day { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .inst-label { width: 110px; font-size: 12px; color: var(--muted-strong); }
+    .inst {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px;
+      font: inherit; font-family: var(--font-mono); font-size: 12px; color: var(--text);
+      background: var(--tint-surface); border: 1px solid var(--color-divider); cursor: pointer;
+    }
+    .inst:hover { border-color: var(--color-accent-400); }
+    .inst.current { border-color: var(--color-accent); }
+    .inst.done { color: var(--muted); }
+    .inst .box {
+      display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
+      border: 1px solid var(--muted); color: #fff;
+    }
+    .inst.done .box { background: var(--color-accent); border-color: var(--color-accent); }
     .cat-main { font-weight: 700; font-size: 12px; margin: 10px 0 6px; }
     .req { color: var(--color-accent); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }

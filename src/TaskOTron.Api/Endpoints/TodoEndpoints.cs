@@ -93,6 +93,62 @@ public static class TodoEndpoints
             return Results.Ok(t.ToDto());
         });
 
+        // The occurrences of the repeating series task {id} belongs to, newest first.
+        g.MapGet("/{id:int}/instances", async (int id, AppDbContext db) =>
+        {
+            var t = await db.Todos.FirstOrDefaultAsync(x => x.Id == id);
+            return t is null ? Results.NotFound() : Results.Ok(await InstancesAsync(db, t.SeriesId ?? t.Id));
+        });
+
+        // Ticks one occurrence off, or takes the tick back. The open task is ticked off as usual
+        // (bringing in the next one); an earlier one gets a done task of its own, dated that day.
+        g.MapPut("/{id:int}/instances", async (int id, InstanceWriteDto dto, AppDbContext db) =>
+        {
+            var t = await db.Todos.FirstOrDefaultAsync(x => x.Id == id);
+            if (t is null) return Results.NotFound();
+            var series = t.SeriesId ?? t.Id;
+            var members = await SeriesAsync(db, series, track: true);
+            var (pattern, current, slots) = Occurrences(members);
+            var due = Mapping.ParseDate(dto.Due);
+            TimeOnly? time = string.IsNullOrEmpty(dto.Time) ? null
+                : TimeOnly.TryParseExact(dto.Time, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var tt) ? tt
+                : throw new BadHttpRequestException($"Invalid time '{dto.Time}', expected HH:mm.");
+            var slot = new Slot(due ?? default, time);
+            if (due is null || !slots.Contains(slot)) return Results.BadRequest("Not an occurrence of this task.");
+
+            var record = members.FirstOrDefault(m => m.Done && RecurrenceInstances.Is(m, slot));
+            if (current is not null && !current.Done && RecurrenceInstances.Is(current, slot))
+            {
+                if (dto.Done) await SetDoneAsync(db, current, true);
+            }
+            else if (dto.Done && record is null)
+            {
+                db.Todos.Add(new Todo
+                {
+                    Title = pattern.Title,
+                    Done = true,
+                    DoneAt = slot.Due,
+                    Due = slot.Due,
+                    AlarmAt = slot.Time is { } at ? slot.Due.ToDateTime(at) : null,
+                    AlarmSent = true,
+                    DateKind = DateKind.Due,
+                    MainId = pattern.MainId,
+                    BankAccountId = pattern.BankAccountId,
+                    Categories = pattern.Categories.ToList(),
+                    // A record of one occurrence: it does not bring in another when ticked.
+                    Recurrence = Recurrence.None,
+                    SeriesId = series,
+                });
+                await db.SaveChangesAsync();
+            }
+            else if (!dto.Done && record is not null)
+            {
+                db.Todos.Remove(record);
+                await db.SaveChangesAsync();
+            }
+            return Results.Ok(await InstancesAsync(db, series));
+        });
+
         g.MapPatch("/{id:int}/toggle", async (int id, AppDbContext db) =>
         {
             var t = await db.Todos.Include(x => x.Categories).FirstOrDefaultAsync(x => x.Id == id);
@@ -149,6 +205,7 @@ public static class TodoEndpoints
                     Categories = await LoadSubs(db, d.CatIds),
                     Recurrence = d.Recurrence,
                     RepeatTimes = Mapping.ParseRepeatTimes(d.Recurrence, d.RepeatTimes),
+                    SeriesId = d.SeriesId,
                     AlarmAt = Mapping.ParseAlarm(d.AlarmAt),
                     AlarmSent = d.AlarmSent,
                 });
@@ -221,6 +278,50 @@ public static class TodoEndpoints
     {
         if (string.IsNullOrEmpty(id)) return true; // null = no account
         return await db.BankAccounts.AnyAsync(a => a.Id == id);
+    }
+
+    private static Task<List<Todo>> SeriesAsync(AppDbContext db, int series, bool track = false)
+    {
+        var q = db.Todos.Include(x => x.Categories).Where(x => x.Id == series || x.SeriesId == series);
+        return (track ? q : q.AsNoTracking()).ToListAsync();
+    }
+
+    /// <summary>
+    /// A series' occurrences: the task that sets how it repeats (the open one, else the newest),
+    /// the open one, and the occurrences up to it (or up to now once none is open).
+    /// </summary>
+    private static (Todo Pattern, Todo? Current, List<Slot> Slots) Occurrences(List<Todo> members)
+    {
+        var now = DateTime.Now;
+        var current = members.Where(m => !m.Done && m.Recurrence != Recurrence.None)
+            .OrderBy(m => m.Due).ThenBy(m => m.AlarmAt).FirstOrDefault();
+        var pattern = current ?? members.Where(m => m.Recurrence != Recurrence.None).MaxBy(m => m.Id) ?? members.MaxBy(m => m.Id)!;
+        var times = pattern.Recurrence == Recurrence.Daily ? RecurrenceRules.Times(pattern.RepeatTimes) : [];
+        var last = current switch
+        {
+            { AlarmAt: { } a } when times.Count > 0 => new Slot(DateOnly.FromDateTime(a), TimeOnly.FromDateTime(a)),
+            { Due: { } d } when times.Count == 0 => new Slot(d, null),
+            _ => new Slot(DateOnly.FromDateTime(now), times.Count > 0 ? TimeOnly.FromDateTime(now) : null),
+        };
+        var start = members.Where(m => m.Due != null).Select(m => m.Due!.Value).DefaultIfEmpty(last.Due).Min();
+        return (pattern, current, RecurrenceInstances.Slots(pattern.Recurrence, times, last, start));
+    }
+
+    private static async Task<InstancesDto> InstancesAsync(AppDbContext db, int series)
+    {
+        var members = await SeriesAsync(db, series);
+        var (_, current, slots) = Occurrences(members);
+        return new InstancesDto(current?.Id, slots.Select(s =>
+        {
+            var isCurrent = current is not null && RecurrenceInstances.Is(current, s);
+            var record = members.FirstOrDefault(m => m.Done && RecurrenceInstances.Is(m, s));
+            return new InstanceDto(
+                s.Due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                s.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                record is not null,
+                isCurrent ? current!.Id : record?.Id,
+                isCurrent);
+        }).ToList());
     }
 
     // Only "do it by" tasks repeat: a bank transaction is a fixed past date.

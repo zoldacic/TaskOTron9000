@@ -275,6 +275,9 @@ namespace TaskOTron.Api.Migrations
                     b.Property<string>("RepeatTimes")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SeriesId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("TEXT");

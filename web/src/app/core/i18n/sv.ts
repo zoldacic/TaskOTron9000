@@ -133,6 +133,7 @@ export const sv: Record<TranslationKey, string> = {
 
   // ---- date labels (dueLabel) ----
   'date.today': 'Idag',
+  'date.yesterday': 'Igår',
   'date.tomorrow': 'Imorgon',
 
   // ---- task row ----
@@ -191,6 +192,12 @@ export const sv: Record<TranslationKey, string> = {
   'dialog.task.removeTime': 'Ta bort {time}',
   'dialog.task.onceADayHint': 'En gång om dagen. Lägg till tider för att den ska komma tillbaka flera gånger om dagen.',
   'dialog.task.timesHint': 'Kommer tillbaka vid varje tid: bocka av den så dyker nästa upp vid nästa tid, med larm då. Tider som redan har passerat hoppas över.',
+  'instances.title': 'Tillfällen',
+  'instances.hint': 'bocka av vilket som helst, även i efterhand',
+  'instances.current': 'Den öppna i din lista',
+  'instances.mark': 'Markera {when} som klar',
+  'instances.unmark': 'Markera {when} som inte klar',
+  'instances.failed': 'Kunde inte spara det tillfället.',
   'row.repeatsHint': 'När du bockar av den här skapas nästa',
   'row.alarm': 'Alarm',
   'alarm.label': 'Alarm',

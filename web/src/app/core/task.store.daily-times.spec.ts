@@ -52,6 +52,14 @@ describe('daily times of day', () => {
       expect(store.taskDialog()?.repeatTimes).toEqual(['08:00']);
     });
 
+    it('dates the task by its automatic alarm', () => {
+      store.updateDialog({ due: '2026-01-01' }); // long gone: the alarm starts from today
+      store.addRepeatTime('00:00');
+      const alarm = store.taskDialog()!.alarmAt!;
+      expect(store.taskDialog()?.due).toBe(alarm.slice(0, 10));
+      expect(alarm.slice(0, 10)).toBe(toISO(addDays(startOfToday(), 1)));
+    });
+
     it('keeps an alarm already set', () => {
       store.updateDialog({ due: '2030-01-01', alarmAt: '2030-01-01T07:30' });
       store.addRepeatTime('09:00');

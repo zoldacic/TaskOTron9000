@@ -22,7 +22,8 @@ internal static class Mapping
         t.Recurrence,
         t.AlarmAt?.ToString(AlarmRules.Format, CultureInfo.InvariantCulture),
         t.AlarmSent,
-        RecurrenceRules.Times(t.RepeatTimes).Select(x => x.ToString("HH:mm", CultureInfo.InvariantCulture)).ToList());
+        RecurrenceRules.Times(t.RepeatTimes).Select(x => x.ToString("HH:mm", CultureInfo.InvariantCulture)).ToList(),
+        t.SeriesId);
 
     public static BudgetItemDto ToDto(this BudgetItem i) => new(
         i.Id,

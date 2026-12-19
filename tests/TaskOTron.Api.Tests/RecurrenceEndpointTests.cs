@@ -174,6 +174,68 @@ public class RecurrenceEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsJsonAsync($"/api/todos/{t.Id}", bad, Json)).StatusCode);
     }
 
+    private async Task<InstancesDto> Instances(int id) =>
+        (await _http.GetFromJsonAsync<InstancesDto>($"/api/todos/{id}/instances", Json))!;
+
+    private async Task<HttpResponseMessage> SetInstance(int id, string due, bool done, string? time = null) =>
+        await _http.PutAsJsonAsync($"/api/todos/{id}/instances", new InstanceWriteDto(due, time, done), Json);
+
+    [Fact]
+    public async Task Each_occurrence_can_be_ticked_off_also_afterwards_and_taken_back()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        string Iso(DateOnly d) => d.ToString("yyyy-MM-dd");
+        var bill = await Create(Recurrence.Weekly, Iso(today.AddDays(-14)));
+
+        // Only the open, overdue one so far: the series began then.
+        var list = await Instances(bill.Id);
+        Assert.Equal(bill.Id, list.CurrentId);
+        var only = Assert.Single(list.Instances);
+        Assert.True(only.Current);
+
+        // Ticking it off brings in the next (today: missed weeks are skipped)...
+        (await SetInstance(bill.Id, Iso(today.AddDays(-14)), true)).EnsureSuccessStatusCode();
+        list = await Instances(bill.Id);
+        Assert.Equal([Iso(today), Iso(today.AddDays(-7)), Iso(today.AddDays(-14))], list.Instances.Select(i => i.Due));
+        Assert.Equal([false, false, true], list.Instances.Select(i => i.Done));
+        Assert.True(list.Instances[0].Current);
+
+        // ...and the skipped week can be ticked off afterwards, dated that day.
+        (await SetInstance(bill.Id, Iso(today.AddDays(-7)), true)).EnsureSuccessStatusCode();
+        var record = (await Bills()).Single(b => b.Due == Iso(today.AddDays(-7)));
+        Assert.True(record.Done);
+        Assert.Equal(Iso(today.AddDays(-7)), record.DoneAt);
+        Assert.Equal(Recurrence.None, record.Recurrence); // ticking it again brings in nothing
+        Assert.Equal(bill.Id, record.SeriesId);
+        Assert.Equal(3, (await Bills()).Count);
+
+        // Taking that tick back removes the record again.
+        (await SetInstance(record.Id, Iso(today.AddDays(-7)), false)).EnsureSuccessStatusCode();
+        Assert.Equal(2, (await Bills()).Count);
+        Assert.False((await Instances(bill.Id)).Instances[1].Done);
+
+        // A day that is no occurrence is refused.
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetInstance(bill.Id, Iso(today.AddDays(-3)), true)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Several_times_a_day_ticks_each_time()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var day = today.AddDays(-1).ToString("yyyy-MM-dd");
+        var res = await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto("RECURRING TEST BILL", day, null, DateKind.Due,
+            await AnyMain(), Recurrence: Recurrence.Daily, AlarmAt: day + "T20:00", RepeatTimes: ["08:00", "20:00"]), Json);
+        var pills = (await res.Content.ReadFromJsonAsync<TodoDto>(Json))!;
+
+        var list = await Instances(pills.Id);
+        Assert.Equal([("20:00", true), ("08:00", false)], list.Instances.Select(i => (i.Time!, i.Current)));
+
+        (await SetInstance(pills.Id, day, true, "08:00")).EnsureSuccessStatusCode();
+        var record = (await Bills()).Single(b => b.Done);
+        Assert.Equal(day + "T08:00", record.AlarmAt);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetInstance(pills.Id, day, true, "12:00")).StatusCode);
+    }
+
     [Fact]
     public async Task Editing_can_turn_repetition_on_and_off()
     {

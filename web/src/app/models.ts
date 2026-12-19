@@ -21,6 +21,22 @@ export interface Todo {
   alarmAt?: string | null; // local yyyy-MM-ddTHH:mm the alarm rings; null = none
   alarmSent?: boolean; // the alarm has rung (or its time had passed when it was set)
   repeatTimes?: string[]; // daily task: comes back at each of these HH:mm (sorted); empty = once a day
+  seriesId?: number | null; // the repeating series it belongs to (its first task's id)
+}
+
+/** One occurrence of a repeating task, ticked off one by one (also afterwards). */
+export interface Instance {
+  due: string; // ISO yyyy-MM-dd
+  time: string | null; // HH:mm for a several-times-a-day task
+  done: boolean;
+  todoId: number | null; // the task that is this occurrence, if any
+  current: boolean; // the open task in the list
+}
+
+/** A repeating task's recent occurrences, newest first. */
+export interface Instances {
+  currentId: number | null;
+  instances: Instance[];
 }
 
 export interface TodoWrite {

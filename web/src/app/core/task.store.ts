@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import {
   AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary,
-  Categories, DateKind, ImportCommitRow, ImportRow, Main, NewTaskDefault, Recurrence,
+  Categories, DateKind, ImportCommitRow, Instance, Instances, ImportRow, Main, NewTaskDefault, Recurrence,
   Report, ReportCategory, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
 } from '../models';
 import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday, isOverdue, Filter } from './todo-util';
@@ -17,7 +17,7 @@ import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
 import { itemAmount, parseNum, plannedIn, plannedOut, plannedTotal } from './budget-util';
-import { toISO, addDays, startOfToday, diffDays } from './date-util';
+import { toISO, addDays, startOfToday, diffDays, pastDayLabel } from './date-util';
 import { parseVoiceCommand } from './voice-command';
 import { addRepeatTime, nextRepeatAlarm } from './alarm-util';
 import { SpeechService } from './speech.service';
@@ -888,6 +888,7 @@ export class TaskStore {
     this.voiceHeard.set(null);
     const due = this.filter() === 'today' ? toISO(startOfToday()) : null;
     const catIds = this.inheritedCatIds();
+    this.instances.set(null);
     this.expandedMains.set(this.mainsWithSelection(catIds));
     this.taskDialog.set({
       id: null, title: '', due, mainId: this.inheritedMainId(), catIds, amountStr: '', dateKind: 'due',
@@ -898,6 +899,8 @@ export class TaskStore {
     this.voiceHeard.set(null);
     const t = this.todos().find((x) => x.id === id);
     if (!t) return;
+    this.instances.set(null);
+    if ((t.recurrence ?? 'none') !== 'none' || t.seriesId != null) void this.loadInstances(id);
     this.expandedMains.set(this.mainsWithSelection(t.catIds));
     this.taskDialog.set({
       id, title: t.title, due: t.due, mainId: t.mainId || this.firstMainId(), catIds: [...t.catIds],
@@ -907,6 +910,39 @@ export class TaskStore {
       repeatTimes: [...(t.repeatTimes ?? [])],
       applyAll: false, match: t.title.trim(), onlyAmount: false,
     });
+  }
+  /** The occurrences of the repeating task open in the dialog; null while loading or for other tasks. */
+  readonly instances = signal<Instances | null>(null);
+  /** Those occurrences grouped by day, newest first, with a label for each day. */
+  readonly instanceDays = computed(() => {
+    const days: { due: string; label: string; items: Instance[] }[] = [];
+    for (const i of this.instances()?.instances ?? []) {
+      const last = days[days.length - 1];
+      if (last?.due === i.due) last.items.push(i);
+      else days.push({ due: i.due, label: pastDayLabel(i.due, this.lang()), items: [i] });
+    }
+    return days;
+  });
+  async loadInstances(id: number): Promise<void> {
+    const list = await firstValueFrom(this.api.getInstances(id)).catch(() => null);
+    if (this.taskDialog()?.id === id) this.instances.set(list);
+  }
+  /**
+   * Ticks one occurrence off, or takes the tick back. Ticking off the open one brings in the next,
+   * like the checkbox in the list; the dialog then moves on to that next one.
+   */
+  async toggleInstance(i: Instance): Promise<void> {
+    const id = this.taskDialog()?.id;
+    if (id == null) return;
+    try {
+      const list = await firstValueFrom(this.api.setInstance(id, { due: i.due, time: i.time, done: !i.done }));
+      await this.refreshTodos();
+      if (this.taskDialog()?.id !== id) return;
+      if (i.current && list.currentId != null && list.currentId !== id) this.openEdit(list.currentId);
+      else this.instances.set(list);
+    } catch {
+      this.notify(this.t('instances.failed'));
+    }
   }
   /** "Monthly" etc. for a repetition, in the app's language. */
   recurrenceLabel(r: Recurrence): string { return this.t(RECURRENCE_KEYS[r]); }
@@ -927,7 +963,9 @@ export class TaskStore {
     const repeatTimes = addRepeatTime(d.repeatTimes, hhmm);
     const automatic = !d.alarmAt || (d.repeatTimes.length > 0 && d.alarmAt === nextRepeatAlarm(d.repeatTimes, d.due));
     const alarmAt = automatic ? nextRepeatAlarm(repeatTimes, d.due) : d.alarmAt;
-    this.updateDialog({ repeatTimes, alarmAt, due: d.due ?? alarmAt?.slice(0, 10) ?? null });
+    // The automatic alarm is when the task is next due, so its date is the task's date too.
+    const due = automatic && alarmAt ? alarmAt.slice(0, 10) : d.due;
+    this.updateDialog({ repeatTimes, alarmAt, due });
   }
   removeRepeatTime(hhmm: string): void {
     const d = this.taskDialog();

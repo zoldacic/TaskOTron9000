@@ -5,7 +5,7 @@ import { API_BASE } from './api-base';
 import {
   AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
   BudgetSummary, BudgetWrite, Categories, ImportCommitRow, ImportRow, Main, NewTaskDefault,
-  Report, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite,
+  Report, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite, Instances,
 } from '../models';
 
 /**
@@ -34,6 +34,12 @@ export class ApiService {
   }
   toggleTodo(id: number): Observable<Todo> {
     return this.http.patch<Todo>(`${this.base}/api/todos/${id}/toggle`, {});
+  }
+  getInstances(id: number): Observable<Instances> {
+    return this.http.get<Instances>(`${this.base}/api/todos/${id}/instances`);
+  }
+  setInstance(id: number, body: { due: string; time: string | null; done: boolean }): Observable<Instances> {
+    return this.http.put<Instances>(`${this.base}/api/todos/${id}/instances`, body);
   }
   deleteTodo(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/api/todos/${id}`);

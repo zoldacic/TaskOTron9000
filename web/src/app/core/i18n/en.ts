@@ -133,6 +133,7 @@ export const en = {
 
   // ---- date labels (dueLabel) ----
   'date.today': 'Today',
+  'date.yesterday': 'Yesterday',
   'date.tomorrow': 'Tomorrow',
 
   // ---- task row ----
@@ -191,6 +192,12 @@ export const en = {
   'dialog.task.removeTime': 'Remove {time}',
   'dialog.task.onceADayHint': 'Once a day. Add times to have it come back several times a day.',
   'dialog.task.timesHint': 'Comes back at each time: tick it off and the next one appears at the next time, with its alarm then. Times already gone by are skipped.',
+  'instances.title': 'Occurrences',
+  'instances.hint': 'tick off any of them, also afterwards',
+  'instances.current': 'The open one in your list',
+  'instances.mark': 'Mark {when} as done',
+  'instances.unmark': 'Mark {when} as not done',
+  'instances.failed': 'Could not save that occurrence.',
   'row.repeatsHint': 'Ticking this off creates the next one',
   'row.alarm': 'Alarm',
   'alarm.label': 'Alarm',

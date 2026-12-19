@@ -20,7 +20,7 @@ public static class RecurrenceRules
         return next;
     }
 
-    private static DateOnly Step(DateOnly from, Recurrence every, int times) => every switch
+    public static DateOnly Step(DateOnly from, Recurrence every, int times) => every switch
     {
         Recurrence.Daily => from.AddDays(times),
         Recurrence.Weekly => from.AddDays(7 * times),
@@ -74,6 +74,7 @@ public static class RecurrenceRules
             Recurrence = done.Recurrence,
             RepeatTimes = done.RepeatTimes,
             RecurrenceParentId = done.Id,
+            SeriesId = done.SeriesId ?? done.Id,
         };
     }
 
