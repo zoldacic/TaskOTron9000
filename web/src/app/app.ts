@@ -4,6 +4,7 @@ import { RouterOutlet } from '@angular/router';
 import { TaskStore } from './core/task.store';
 import { AuthService } from './core/auth.service';
 import { ConnectionService } from './core/connection.service';
+import { DialogBackService } from './core/dialog-back.service';
 import { LoginViewComponent } from './features/auth/login-view.component';
 import { TitleBarComponent } from './shell/title-bar.component';
 import { SidebarComponent } from './shell/sidebar.component';
@@ -38,6 +39,7 @@ export class App implements OnInit {
   conn = inject(ConnectionService);
 
   constructor() {
+    inject(DialogBackService); // back closes an open dialog
     // Loads the real data only once access is established — a remote caller with no login
     // cookie never even asks the (gated) data endpoints, and starts fetching the moment
     // login succeeds.
