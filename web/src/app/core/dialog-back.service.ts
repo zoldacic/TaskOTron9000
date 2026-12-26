@@ -19,6 +19,7 @@ export class DialogBackService {
   private readonly dialogs: { open: () => boolean; close: () => void }[] = [
     { open: () => this.store.confirm() !== null, close: () => this.store.cancelConfirm() },
     { open: () => this.store.voiceOpen(), close: () => this.store.cancelVoice() },
+    { open: () => this.store.importClaude() !== null, close: () => this.store.cancelImportClaude() },
     { open: () => this.store.saveQueryName() !== null, close: () => this.store.cancelSaveQuery() },
     ...[
       this.store.aliasDialog, this.store.taskDialog, this.store.catDialog, this.store.moveSubDialog,

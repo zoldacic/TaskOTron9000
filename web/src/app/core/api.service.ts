@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { API_BASE } from './api-base';
 import {
   AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
-  BudgetSummary, BudgetWrite, Categories, ImportCommitRow, ImportRow, Main, NewTaskDefault,
+  BudgetSummary, BudgetWrite, Categories, ImportClaudeSuggestion, ImportCommitRow, ImportRow, Main, NewTaskDefault,
   Report, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite, Instances,
 } from '../models';
 
@@ -230,6 +230,10 @@ export class ApiService {
   }
 
   // ---- ask claude ----
+  /** Claude's categories for these statement texts; ones it can't place are missing from the answer. */
+  suggestImport(titles: string[]): Observable<ImportClaudeSuggestion[]> {
+    return this.http.post<ImportClaudeSuggestion[]>(`${this.base}/api/import/suggest`, { titles });
+  }
   getAskStatus(): Observable<AskStatus> {
     return this.http.get<AskStatus>(`${this.base}/api/ask/status`);
   }

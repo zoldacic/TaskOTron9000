@@ -10,6 +10,7 @@ import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
 import { decodeBankFile, detectBankFileType, parseBankFile } from '../../core/bank-import';
 import { isPdf, isSebPdfText, parseSebPdfLines, pdfTextLines } from '../../core/bank-pdf';
+import { textsForClaude } from '../../core/import-claude';
 import { importGap, rowsCoverage } from '../../core/import-coverage';
 import { ImportGroupsComponent } from './import-groups.component';
 import { bestRule } from '../../core/title-rules';
@@ -239,8 +240,8 @@ type DupFilter = 'any' | 'only' | 'none';
                     }
                     @if (isDefault(r)) { <span class="saved"><app-icon name="star" [size]="12" /> {{ store.t('import.saved') }}</span> }
                     @else if (r.origin === 'suggested' && r.suggestion; as sg) {
-                      <span class="suggested" [title]="store.t('import.suggestedHint', { count: sg.count, example: sg.example })">
-                        <app-icon name="sparkles" [size]="12" /> {{ store.t('import.suggested') }}
+                      <span class="suggested" [title]="suggestionHint(sg)">
+                        <app-icon name="sparkles" [size]="12" /> {{ store.t('merchant' in sg ? 'import.suggestedClaude' : 'import.suggested') }}
                       </span>
                     }
                   </div>
@@ -268,6 +269,11 @@ type DupFilter = 'any' | 'only' | 'none';
                 </span>
               }
               <div class="foot-actions">
+                @if (claudeCount(); as n) {
+                  <button class="btn btn-ghost" [title]="store.t('import.claude.hint')" (click)="store.openImportClaude()">
+                    <app-icon name="sparkles" [size]="14" /> {{ store.t('import.claude.ask', { count: n }) }}
+                  </button>
+                }
                 @if (acceptKeys().length) {
                   <button class="btn btn-ghost foot-accept" [title]="store.t('import.acceptHint')" (click)="acceptSuggestions()">
                     <app-icon name="sparkles" [size]="14" /> {{ store.t('import.accept', { count: acceptKeys().length }) }}
@@ -703,6 +709,12 @@ export class ImportViewComponent {
     const picked = sugg.filter((r) => sel.has(r.key));
     return (picked.length ? picked : sugg).map((r) => r.key);
   });
+  /** Texts nothing could categorise, which Claude can be asked about. */
+  claudeCount = computed(() => textsForClaude(this.store.importRows() ?? []).length);
+  suggestionHint(s: NonNullable<ImportRow['suggestion']>): string {
+    return 'merchant' in s ? this.store.t('import.suggestedClaudeHint', { merchant: s.merchant })
+      : this.store.t('import.suggestedHint', { count: s.count, example: s.example });
+  }
   acceptSuggestions(): void {
     void this.store.acceptSuggestions(this.acceptKeys());
   }

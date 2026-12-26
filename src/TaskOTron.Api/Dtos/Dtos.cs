@@ -143,6 +143,10 @@ public record ImportParseRequest(string Text);
 public record ImportRowDto(int Key, string Title, string? Date, decimal? Amount, bool Ok, List<string> CatIds, string? MainId);
 public record ImportCommitRow(string Title, string? Date, decimal? Amount, List<string>? CatIds, string? MainId = null, string? BankAccountId = null, string? Note = null);
 public record ImportCommitRequest(List<ImportCommitRow> Rows);
+/// <summary>Statement texts to ask Claude about — nothing else about the rows is sent.</summary>
+public record ImportSuggestRequest(List<string>? Titles);
+/// <summary>Claude's pick for one text; Merchant says what it took the text to be.</summary>
+public record ImportSuggestionDto(string Title, string MainId, List<string> CatIds, string Merchant);
 
 // ---- Ask Claude ----
 /// <summary>One turn of the conversation. Role is "user" or "assistant".</summary>

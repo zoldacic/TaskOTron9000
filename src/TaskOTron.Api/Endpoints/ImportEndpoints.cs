@@ -1,3 +1,4 @@
+using Anthropic;
 using Microsoft.EntityFrameworkCore;
 using TaskOTron.Api.Data;
 using TaskOTron.Api.Dtos;
@@ -19,6 +20,29 @@ public static class ImportEndpoints
             var rows = ImportParser.Parse(req.Text, defaults);
             return Results.Ok(rows.Select(r =>
                 new ImportRowDto(r.Key, r.Title, r.Date, r.Amount, r.Ok, r.CatIds, r.MainId)));
+        });
+
+        // Ask Claude for categories for texts nothing saved matches. Reads only; texts it can't place are left out.
+        g.MapPost("/suggest", async (ImportSuggestRequest req, AppDbContext db, IConfiguration config,
+            ILogger<Program> log, CancellationToken ct) =>
+        {
+            var titles = (req.Titles ?? []).Select(t => t?.Trim() ?? "").Where(t => t.Length > 0).Distinct().ToList();
+            if (titles.Count is 0 or > ImportSuggester.MaxTitles)
+                return Results.BadRequest($"Send 1 to {ImportSuggester.MaxTitles} texts.");
+            var key = AskEndpoints.ApiKey(config);
+            if (key is null)
+                return Results.Problem("No Anthropic API key configured on the server.", statusCode: 503);
+
+            var mains = await db.Mains.Include(m => m.Subs).AsNoTracking().ToListAsync(ct);
+            try
+            {
+                return Results.Ok(await ImportSuggester.SuggestAsync(new AnthropicClient { ApiKey = key }, mains, titles, ct));
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                log.LogError(ex, "Asking Claude for import categories failed");
+                return Results.Problem("Claude could not be asked.", statusCode: 502);
+            }
         });
 
         // Commit confirmed rows: each importable (amount != null) row becomes a Transaction task.

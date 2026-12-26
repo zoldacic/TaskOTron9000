@@ -225,7 +225,7 @@ public static class AskEndpoints
     }
 
     /// <summary>Env var first (the usual place), then config so `dotnet user-secrets` works.</summary>
-    private static string? ApiKey(IConfiguration config)
+    internal static string? ApiKey(IConfiguration config)
     {
         var key = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
         if (string.IsNullOrWhiteSpace(key)) key = config["Anthropic:ApiKey"];

@@ -31,7 +31,7 @@ prototype outputs.
 | Tasks | `GET/POST /api/todos`, `GET/PUT/DELETE /api/todos/{id}`, `PATCH /api/todos/{id}/toggle` |
 | Categories | `GET /api/categories`; `POST/PUT/DELETE /api/mains/{id}`; `POST/PUT/DELETE /api/subs/{id}` |
 | Title defaults | `GET /api/title-defaults`, `PUT/DELETE /api/title-defaults/{title}` |
-| Import | `POST /api/import/parse`, `POST /api/import/commit` |
+| Import | `POST /api/import/parse`, `POST /api/import/commit`, `POST /api/import/suggest` (asks Claude for categories; needs an Anthropic API key) |
 | Reports | `GET /api/report?from=YYYY-MM-DD&to=YYYY-MM-DD&categories=<csv>` |
 
 See `src/TaskOTron.Api/TaskOTron.Api.http` for ready-to-run example requests. `GET /healthz`

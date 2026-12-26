@@ -1,15 +1,16 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Subject, firstValueFrom, takeUntil } from 'rxjs';
 import { ApiService } from './api.service';
 import {
   AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary,
-  Categories, DateKind, ImportCommitRow, Instance, Instances, ImportRow, Main, NewTaskDefault, Recurrence,
+  Categories, DateKind, ImportClaudeSuggestion, ImportCommitRow, Instance, Instances, ImportRow, Main, NewTaskDefault, Recurrence,
   Report, ReportCategory, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
 } from '../models';
 import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday, isOverdue, Filter } from './todo-util';
 import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
 import { duplicateRowKeys, repeatedRowKeys } from './import-dup';
 import { buildImportSuggester } from './import-suggest';
+import { CLAUDE_BATCH, ClaudeText, textsForClaude } from './import-claude';
 import { lastImportedDate } from './import-coverage';
 import { groupTitle } from './import-groups';
 import { aliasApplies, aliasSuggestion, findAlias } from './title-alias';
@@ -277,6 +278,9 @@ export class TaskStore {
   readonly moveSubDialog = signal<MoveSubDraft | null>(null);
   readonly importCat = signal<ImportCatDraft | null>(null);
   readonly importSplit = signal<ImportSplitDraft | null>(null);
+  /** "Ask Claude" dialog: the texts to send, and how sending them is going. */
+  readonly importClaude = signal<{ texts: ClaudeText[]; busy: boolean; failed: boolean } | null>(null);
+  private readonly claudeCancelled = new Subject<void>();
   readonly confirm = signal<Confirm | null>(null);
 
   // ---- import ----
@@ -1863,6 +1867,55 @@ export class TaskStore {
         await this.refreshTitleDefaults();
       },
     });
+  }
+  /** Open the list of texts nothing could categorise, for the user to check before they are sent. */
+  openImportClaude(): void {
+    const texts = textsForClaude(this.importRows() ?? []);
+    if (!texts.length) return;
+    this.importClaude.set({ texts, busy: false, failed: false });
+    void this.refreshAskStatus();
+  }
+  toggleImportClaude(index: number): void {
+    this.importClaude.update((d) => d && { ...d, texts: d.texts.map((x, i) => (i === index ? { ...x, on: !x.on } : x)) });
+  }
+  /** Close the dialog; a request under way is stopped. */
+  cancelImportClaude(): void {
+    this.importClaude.set(null);
+    this.claudeCancelled.next();
+  }
+  /** Ask Claude about the ticked texts; its answers become suggestions, for the user to accept or change. */
+  async sendImportClaude(): Promise<void> {
+    const draft = this.importClaude();
+    const texts = draft?.texts.filter((x) => x.on) ?? [];
+    if (!draft || draft.busy || !texts.length) return;
+    this.importClaude.set({ ...draft, busy: true, failed: false });
+    const answers: ImportClaudeSuggestion[] = [];
+    try {
+      for (let i = 0; i < texts.length; i += CLAUDE_BATCH) {
+        const batch = texts.slice(i, i + CLAUDE_BATCH).map((x) => x.text);
+        const got = await firstValueFrom(
+          this.api.suggestImport(batch).pipe(takeUntil(this.claudeCancelled)), { defaultValue: null });
+        if (!got) return; // cancelled
+        answers.push(...got);
+      }
+    } catch {
+      this.importClaude.update((d) => d && { ...d, busy: false, failed: true });
+      return;
+    }
+    const mains = new Set(this.mains().map((m) => m.id));
+    const subs = new Set(this.subs().map((s) => s.id));
+    const byText = new Map(answers.filter((a) => mains.has(a.mainId)).map((a) => [a.title, a]));
+    const byKey = new Map(texts.flatMap((x) => x.keys.map((k) => [k, byText.get(x.text)] as const)));
+    this.importRows.update((rows) => rows && rows.map((r): ImportRow => {
+      const a = byKey.get(r.key);
+      if (!a || r.origin) return r;
+      return {
+        ...r, mainId: a.mainId, catIds: a.catIds.filter((id) => subs.has(id)),
+        origin: 'suggested', mainFromBatch: false, suggestion: { merchant: a.merchant },
+      };
+    }));
+    this.importClaude.set(null);
+    this.notify(this.t('import.claude.done', { count: byText.size, total: texts.length }));
   }
   /**
    * Accept the suggested categories of these preview rows: each row keeps them as if the user had

@@ -206,8 +206,17 @@ export interface ImportRow {
   origin?: 'saved' | 'suggested' | 'manual';
   /** True while mainId is the batch default, so changing that default updates this row. */
   mainFromBatch?: boolean;
-  /** For a suggested row: how many earlier tasks it is based on, and one of their titles. */
-  suggestion?: { count: number; example: string };
+  /** For a suggested row: how many earlier tasks it is based on and one of their titles, or what
+   *  Claude took the text to be. */
+  suggestion?: { count: number; example: string } | { merchant: string };
+}
+
+/** Claude's categories for one statement text. */
+export interface ImportClaudeSuggestion {
+  title: string;
+  mainId: string;
+  catIds: string[];
+  merchant: string;
 }
 
 export interface ImportCommitRow {

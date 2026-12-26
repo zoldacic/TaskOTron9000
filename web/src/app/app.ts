@@ -12,6 +12,7 @@ import { TaskDialogComponent } from './dialogs/task-dialog.component';
 import { CategoryRenameDialogComponent } from './dialogs/category-rename-dialog.component';
 import { MoveSubDialogComponent } from './dialogs/move-sub-dialog.component';
 import { ImportCatDialogComponent } from './dialogs/import-cat-dialog.component';
+import { ImportClaudeDialogComponent } from './dialogs/import-claude-dialog.component';
 import { ImportSplitDialogComponent } from './dialogs/import-split-dialog.component';
 import { ConfirmDialogComponent } from './dialogs/confirm-dialog.component';
 import { SaveQueryDialogComponent } from './dialogs/save-query-dialog.component';
@@ -27,7 +28,7 @@ import { IconComponent } from './shared/icon.component';
   imports: [
     RouterOutlet, LoginViewComponent, TitleBarComponent, SidebarComponent,
     TaskDialogComponent, CategoryRenameDialogComponent, MoveSubDialogComponent,
-    ImportCatDialogComponent, ImportSplitDialogComponent, ConfirmDialogComponent,
+    ImportCatDialogComponent, ImportClaudeDialogComponent, ImportSplitDialogComponent, ConfirmDialogComponent,
     SaveQueryDialogComponent, VoiceDialogComponent, ReportDrillDialogComponent,
     BudgetDialogComponent, BudgetItemDialogComponent, IconComponent, AliasDialogComponent],
   templateUrl: './app.html',
