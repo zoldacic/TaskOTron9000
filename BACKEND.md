@@ -32,7 +32,7 @@ prototype outputs.
 | Categories | `GET /api/categories`; `POST/PUT/DELETE /api/mains/{id}`; `POST/PUT/DELETE /api/subs/{id}` |
 | Title defaults | `GET /api/title-defaults`, `PUT/DELETE /api/title-defaults/{title}` |
 | Import | `POST /api/import/parse`, `POST /api/import/commit`, `POST /api/import/suggest` (asks Claude for categories; needs an Anthropic API key) |
-| Reports | `GET /api/report?from=YYYY-MM-DD&to=YYYY-MM-DD&categories=<csv>` |
+| Reports | `GET /api/report?from=YYYY-MM-DD&to=YYYY-MM-DD&categories=<csv>&groupBy=main\|sub&selectBy=main\|sub` (`selectBy`: what `categories` holds; default the same as `groupBy`) |
 
 See `src/TaskOTron.Api/TaskOTron.Api.http` for ready-to-run example requests. `GET /healthz`
 (always 200 `{"status":"online"}`, ungated) is a health check, not part of the app's API —

@@ -35,12 +35,14 @@ public static class ReportBuilder
         ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     /// <param name="repSel">
-    /// Selected ids (may include "__none__"). Null = all. When <paramref name="groupBy"/>
+    /// Selected ids (may include "__none__"). Null = all. When <paramref name="selectBy"/>
     /// is "main" these are main ids; when "sub" they are sub ids.
     /// </param>
     /// <param name="groupBy">"main" filters/breaks down by main category; "sub" by sub category.</param>
     /// <param name="granularity">"day", "week" or "month" for <see cref="ReportResult.Buckets"/>;
     /// null picks one from the length of the range (the report view's behaviour).</param>
+    /// <param name="selectBy">What <paramref name="repSel"/> holds, "main" or "sub"; null = the same
+    /// as <paramref name="groupBy"/>. The report view always selects subs, whichever way it groups.</param>
     public static ReportResult Build(
         IEnumerable<ReportTask> tasks,
         DateOnly repStart,
@@ -49,11 +51,14 @@ public static class ReportBuilder
         string groupBy,
         IReadOnlyList<ReportMain> mains,
         IReadOnlyList<ReportSub> subs,
-        string? granularity = null)
+        string? granularity = null,
+        string? selectBy = null)
     {
         var bySub = groupBy == "sub";
-        var repSet = SelectionSet(repSel, groupBy, mains, subs);
-        var included = Selector(repStart, repEnd, repSel, groupBy, mains, subs);
+        selectBy ??= groupBy;
+        // The subs a task can be counted under: the selected ones, or any when mains were selected.
+        var repSet = SelectionSet(selectBy == "sub" ? repSel : null, "sub", mains, subs);
+        var included = Selector(repStart, repEnd, repSel, selectBy, mains, subs);
 
         var repTasks = tasks.Where(included)
             .Select(t => (Due: t.Due!.Value, Amount: t.Amount!.Value, t.MainId, t.CatIds))
@@ -182,9 +187,9 @@ public static class ReportBuilder
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd");
 
     private static HashSet<string> SelectionSet(
-        IReadOnlyCollection<string>? repSel, string groupBy, IReadOnlyList<ReportMain> mains, IReadOnlyList<ReportSub> subs)
+        IReadOnlyCollection<string>? repSel, string selectBy, IReadOnlyList<ReportMain> mains, IReadOnlyList<ReportSub> subs)
     {
-        var universe = groupBy == "sub" ? subs.Select(s => s.Id) : mains.Select(m => m.Id);
+        var universe = selectBy == "sub" ? subs.Select(s => s.Id) : mains.Select(m => m.Id);
         return repSel is null
             ? new HashSet<string>(universe) { Uncategorized }
             : new HashSet<string>(repSel);
@@ -197,11 +202,11 @@ public static class ReportBuilder
     /// Excel export so its transaction list holds exactly the tasks behind the totals.
     /// </summary>
     public static Func<ReportTask, bool> Selector(
-        DateOnly repStart, DateOnly repEnd, IReadOnlyCollection<string>? repSel, string groupBy,
+        DateOnly repStart, DateOnly repEnd, IReadOnlyCollection<string>? repSel, string selectBy,
         IReadOnlyList<ReportMain> mains, IReadOnlyList<ReportSub> subs)
     {
-        var bySub = groupBy == "sub";
-        var repSet = SelectionSet(repSel, groupBy, mains, subs);
+        var bySub = selectBy == "sub";
+        var repSet = SelectionSet(repSel, selectBy, mains, subs);
         return t => t.Amount is not null
             && t.Due is DateOnly d && d >= repStart && d <= repEnd
             && (bySub

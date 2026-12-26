@@ -129,6 +129,33 @@ public class ReportBuilderTests
     }
 
     [Fact]
+    public void Subs_can_be_selected_while_grouping_by_main()
+    {
+        // The same selection counts the same tasks whichever way they are grouped.
+        ReportResult Run(string groupBy) => ReportBuilder.Build(SeedTasks(),
+            new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 31),
+            repSel: ["pl", "he"], groupBy, Mains, Subs, selectBy: "sub");
+        var byMain = Run("main");
+        var bySub = Run("sub");
+
+        Assert.Equal(["home", "personal"], byMain.CategoryBreakdown.Select(c => c.Id).Order());
+        Assert.Equal(-18.99m - 15.99m, byMain.CategoryBreakdown.Single(c => c.Id == "personal").Net);
+        Assert.Equal(["he", "pl"], bySub.CategoryBreakdown.Select(c => c.Id).Order());
+        Assert.Equal(byMain.Net, bySub.Net);
+        Assert.Equal(byMain.Buckets.Select(b => b.Net), bySub.Buckets.Select(b => b.Net));
+    }
+
+    [Fact]
+    public void Mains_can_be_selected_while_grouping_by_sub()
+    {
+        var r = ReportBuilder.Build(SeedTasks(), new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 31),
+            repSel: ["home"], groupBy: "sub", Mains, Subs, selectBy: "main");
+        var row = Assert.Single(r.CategoryBreakdown);
+        Assert.Equal("he", row.Id);
+        Assert.Equal(-76.2m + 32.4m - 52.4m, row.Net);
+    }
+
+    [Fact]
     public void Uncategorized_row_carries_the_none_id()
     {
         List<ReportTask> tasks = [new(new DateOnly(2026, 7, 4), -60m, null, [])];

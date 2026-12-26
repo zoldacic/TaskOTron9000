@@ -11,8 +11,8 @@ public static class ReportEndpoints
     public static void MapReportEndpoints(this IEndpointRouteBuilder app)
     {
         // GET /api/report?from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=main|sub&categories=personal,home,__none__
-        // `groupBy` chooses the selection/breakdown grain (default "main"); `categories`
-        // then carries main ids ("main") or sub ids ("sub"). Omitting `categories` selects
+        // `groupBy` chooses the breakdown grain (default "main"); `categories` carries main ids
+        // or sub ids, as `selectBy=main|sub` says (default: the same as groupBy). Omitting `categories` selects
         // all (repSel = null); an empty value selects none.
         app.MapGet("/api/report", async (HttpContext ctx, AppDbContext db, string? from, string? to) =>
         {
@@ -20,6 +20,7 @@ public static class ReportEndpoints
             var repEnd = ParseOr(to, new DateOnly(2026, 7, 31));
             var groupBy = ctx.Request.Query.TryGetValue("groupBy", out var g) && g.ToString() == "sub"
                 ? "sub" : "main";
+            var selectBy = Grain(ctx.Request.Query["selectBy"]);
 
             IReadOnlyCollection<string>? repSel = null;
             if (ctx.Request.Query.TryGetValue("categories", out var raw))
@@ -41,7 +42,7 @@ public static class ReportEndpoints
                 .Select(t => new ReportTask(t.Due, t.Amount, t.MainId, t.Categories.Select(c => c.Id).ToList()))
                 .ToList();
 
-            var r = ReportBuilder.Build(tasks, repStart, repEnd, repSel, groupBy, reportMains, reportSubs);
+            var r = ReportBuilder.Build(tasks, repStart, repEnd, repSel, groupBy, reportMains, reportSubs, selectBy: selectBy);
 
             return Results.Ok(new ReportDto(
                 r.MoneyIn, r.MoneyOut, r.Net, r.Granularity,
@@ -75,7 +76,7 @@ public static class ReportEndpoints
             var bytes = ReportExport.Build(tasks, from, to, req.Categories, groupBy,
                 mains.Select(m => new ReportMain(m.Id, m.Name, subs.Where(x => x.MainId == m.Id).Select(x => x.Id).ToList())).ToList(),
                 subs.Select(x => new ReportSub(x.Id, x.Name, x.MainId)).ToList(),
-                req.Labels, DateOnly.FromDateTime(DateTime.Now));
+                req.Labels, DateOnly.FromDateTime(DateTime.Now), Grain(req.SelectBy));
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 $"taskotron-{from:yyyy-MM-dd}_{to:yyyy-MM-dd}.xlsx");
         });
@@ -86,7 +87,11 @@ public static class ReportEndpoints
     /// holds them (Categories null = all), plus the workbook's wording in the app's language.
     /// </summary>
     public record ReportExportRequest(
-        string? From, string? To, string? GroupBy, List<string>? Categories, Dictionary<string, string>? Labels);
+        string? From, string? To, string? GroupBy, List<string>? Categories, Dictionary<string, string>? Labels,
+        string? SelectBy = null);
+
+    /// <summary>"main" or "sub"; anything else is null, which means "the same as groupBy".</summary>
+    private static string? Grain(string? s) => s is "main" or "sub" ? s : null;
 
     private static DateOnly ParseOr(string? iso, DateOnly fallback) =>
         DateOnly.TryParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)

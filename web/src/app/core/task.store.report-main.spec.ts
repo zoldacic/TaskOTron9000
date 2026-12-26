@@ -3,8 +3,8 @@ import { of } from 'rxjs';
 import { TaskStore } from './task.store';
 import { ApiService } from './api.service';
 
-// The checkbox by a main category in the sub-category report: all of its subs in one tap.
-describe('TaskStore report: toggle a whole main category', () => {
+// One selection of subs for the whole report; the charts can split it by main or by sub.
+describe('TaskStore report: category selection', () => {
   let store: TaskStore;
   let asked: (string[] | null)[];
 
@@ -49,40 +49,25 @@ describe('TaskStore report: toggle a whole main category', () => {
     expect([...store.repSel()!].sort()).toEqual(['fuel', 'park']);
   });
 
-  it('keeps "None" when switching view and back', () => {
+  it('counts the same subs whichever way the charts are split', () => {
     store.repNone();
-    store.setRepMode('main');
-    expect(store.repSel()).toEqual([]);
-    store.setRepMode('sub');
-    expect(store.repSel()).toEqual([]);
-    expect(asked.at(-1)).toEqual([]);
-  });
-
-  it('opens a chosen main as its subs, and "all" stays all', () => {
-    store.setRepMode('main');
-    expect(store.repSel()).toBeNull();
-    store.repNone();
-    store.repToggle('car');
-    store.setRepMode('sub');
-    expect(store.repSel()).toEqual(['fuel', 'park']);
-  });
-
-  it('restores a partial selection of subs after a look at the mains', () => {
-    store.repNone();
+    store.repToggleMain('car');
     store.repToggle('park');
     store.setRepMode('main');
-    expect(store.repSel()).toEqual(['car']);
+    expect(asked.at(-1)).toEqual(['fuel']);
     store.setRepMode('sub');
-    expect(store.repSel()).toEqual(['park']);
+    expect(asked.at(-1)).toEqual(['fuel']);
+    expect(store.repMainState('car')).toBe('some');
   });
 
-  it('follows a change made in the other view instead of restoring', () => {
-    store.repNone();
+  it('sums the selection up in a few words', () => {
+    expect(store.repSelSummary()).toBe('All categories');
     store.repToggle('park');
-    store.setRepMode('main');
-    store.repToggle('fun');
-    store.setRepMode('sub');
-    expect(store.repSel()).toEqual(['fuel', 'park', 'books']);
+    expect(store.repSelSummary()).toBe('Car 1/2, Fun, Uncategorized');
+    store.repToggle('park');
+    expect(store.repSelSummary()).toBe('All categories'); // everything ticked by hand again
+    store.repNone();
+    expect(store.repSelSummary()).toBe('None selected');
   });
 
   it('does nothing for a main without subs', () => {

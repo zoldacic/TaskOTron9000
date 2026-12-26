@@ -39,49 +39,55 @@ import { DateInputComponent } from '../../shared/date-input.component';
         </div>
       </section>
 
-      <!-- category selection -->
+      <!-- what to include: folded to one line until opened, so the charts stay in view -->
       <section class="block rule-2">
-        <div class="sel-head">
-          <div class="seg">
-            <button class="seg-opt" [class.active]="store.repMode() === 'main'"
-                    (click)="store.setRepMode('main')">{{ store.t('report.byMain') }}</button>
-            <button class="seg-opt" [class.active]="store.repMode() === 'sub'"
-                    (click)="store.setRepMode('sub')">{{ store.t('report.bySub') }}</button>
-          </div>
+        <button type="button" class="fold" [attr.aria-expanded]="store.repSelOpen()"
+                (click)="store.repSelOpen.set(!store.repSelOpen())">
+          <span class="fold-text">
+            <span class="kicker">{{ store.t('report.include') }}</span>
+            <span class="fold-sum">{{ store.repSelSummary() }}</span>
+          </span>
+          <app-icon class="chev" [class.open]="store.repSelOpen()" name="chevron-down" [size]="18" />
+        </button>
+        @if (store.repSelOpen()) {
           <div class="sel-actions">
-            <button class="btn btn-ghost" (click)="store.repAll()">{{ store.t('report.all') }}</button>
-            <button class="btn btn-ghost" (click)="store.repNone()">{{ store.t('report.none') }}</button>
+            <button class="btn" (click)="store.repAll()">{{ store.t('report.all') }}</button>
+            <button class="btn" (click)="store.repNone()">{{ store.t('report.none') }}</button>
           </div>
-        </div>
-        @if (store.repMode() === 'main') {
-          <div class="sel-row">
-            <div class="chips">
-              @for (m of store.mains(); track m.id) {
-                <button class="chip" [class.on]="isSel(m.id)" (click)="store.repToggle(m.id)">{{ m.name }}</button>
-              }
-              <button class="chip" [class.on]="isSel('__none__')" (click)="store.repToggle('__none__')">{{ store.t('report.uncategorized') }}</button>
-            </div>
-          </div>
-        } @else {
           @for (m of store.mains(); track m.id) {
             <div class="sel-row">
-              <label class="sel-label sel-main" [title]="store.t('report.toggleMain', { name: m.name })">
-                <input type="checkbox" [disabled]="!store.subsOf(m.id).length"
-                       [checked]="store.repMainState(m.id) === 'all'" [indeterminate]="store.repMainState(m.id) === 'some'"
-                       (change)="store.repToggleMain(m.id)" />
-                <span>{{ m.name }}</span>
-              </label>
-              <div class="chips">
-                @for (s of store.subsOf(m.id); track s.id) {
-                  <button class="chip" [class.on]="isSel(s.id)" (click)="store.repToggle(s.id)">{{ s.name }}</button>
+              <div class="sel-line">
+                <label class="sel-main" [title]="store.t('report.toggleMain', { name: m.name })">
+                  <input type="checkbox" [disabled]="!store.subsOf(m.id).length"
+                         [checked]="store.repMainState(m.id) === 'all'" [indeterminate]="store.repMainState(m.id) === 'some'"
+                         (change)="store.repToggleMain(m.id)" />
+                  <span>{{ m.name }}</span>
+                </label>
+                @if (store.subsOf(m.id).length; as total) {
+                  <button type="button" class="sel-open" [attr.aria-expanded]="store.repMainsOpen().has(m.id)"
+                          [attr.aria-label]="store.t('report.showSubs', { name: m.name })"
+                          (click)="store.toggleRepMainOpen(m.id)">
+                    <span class="sel-count">{{ store.repMainCount(m.id) }}/{{ total }}</span>
+                    <app-icon class="chev" [class.open]="store.repMainsOpen().has(m.id)" name="chevron-down" [size]="16" />
+                  </button>
                 }
               </div>
+              @if (store.repMainsOpen().has(m.id)) {
+                <div class="chips">
+                  @for (s of store.subsOf(m.id); track s.id) {
+                    <button class="chip" [class.on]="isSel(s.id)" [attr.aria-pressed]="isSel(s.id)"
+                            (click)="store.repToggle(s.id)">{{ s.name }}</button>
+                  }
+                </div>
+              }
             </div>
           }
           <div class="sel-row">
-            <span class="sel-label">{{ store.t('report.other') }}</span>
-            <div class="chips">
-              <button class="chip" [class.on]="isSel('__none__')" (click)="store.repToggle('__none__')">{{ store.t('report.uncategorized') }}</button>
+            <div class="sel-line">
+              <label class="sel-main">
+                <input type="checkbox" [checked]="isSel('__none__')" (change)="store.repToggle('__none__')" />
+                <span>{{ store.t('report.uncategorized') }}</span>
+              </label>
             </div>
           </div>
         }
@@ -101,6 +107,17 @@ import { DateInputComponent } from '../../shared/date-input.component';
             <p>{{ store.t('report.emptyBody') }}</p>
           </div>
         } @else {
+          <!-- how to show it: applies to every chart below -->
+          <section class="block split">
+            <span class="kicker">{{ store.t('report.splitBy') }}</span>
+            <div class="seg">
+              <button class="seg-opt" [class.active]="store.repMode() === 'main'" [attr.aria-pressed]="store.repMode() === 'main'"
+                      (click)="store.setRepMode('main')">{{ store.t('report.byMain') }}</button>
+              <button class="seg-opt" [class.active]="store.repMode() === 'sub'" [attr.aria-pressed]="store.repMode() === 'sub'"
+                      (click)="store.setRepMode('sub')">{{ store.t('report.bySub') }}</button>
+            </div>
+          </section>
+
           <!-- net over time -->
           <section class="block">
             <div class="chart-head">
@@ -263,13 +280,26 @@ import { DateInputComponent } from '../../shared/date-input.component';
     .range { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
     .date { max-width: 190px; font-family: var(--font-mono); }
     .quick { display: flex; gap: 8px; }
-    .sel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-    .sel-actions { display: flex; gap: 4px; }
-    .sel-row { display: flex; align-items: flex-start; gap: 12px; padding: 6px 0; }
-    .sel-label { width: 120px; flex: none; font-weight: 700; font-size: 13px; padding-top: 5px; }
-    .sel-main { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
-    .sel-main input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--color-accent); cursor: inherit; }
+    .fold { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 0;
+            background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .fold-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .fold-sum { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+    .fold:focus-visible, .sel-open:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+    .chev { flex: none; display: inline-flex; color: var(--muted-strong); transition: transform .15s; }
+    .chev.open { transform: rotate(180deg); }
+    .sel-actions { display: flex; gap: 8px; margin: 14px 0 6px; }
+    .sel-row { max-width: 720px; border-top: 1px solid var(--color-divider); }
+    .sel-actions + .sel-row { border-top: 0; }
+    .sel-line { display: flex; align-items: stretch; justify-content: space-between; }
+    .sel-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 40px;
+                font-weight: 700; font-size: 14px; cursor: pointer; }
+    .sel-main input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--color-accent); cursor: inherit; }
     .sel-main span { min-width: 0; overflow-wrap: anywhere; }
+    .sel-open { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 16px; background: none; border: 0;
+                color: var(--muted-strong); cursor: pointer; }
+    .sel-count { font-family: var(--font-mono); font-size: 12px; }
+    .sel-row .chips { padding: 4px 0 14px 28px; }
+    .split { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-bottom: 0; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; background: var(--color-divider); margin: 8px 24px; }
     .stat { background: var(--color-bg); padding: 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -357,14 +387,11 @@ import { DateInputComponent } from '../../shared/date-input.component';
       .head { padding: 16px 16px 12px; }
       .block { padding: 16px; }
       .stats { grid-template-columns: 1fr; margin: 8px 16px; }
-      .stat { padding: 16px; }
-      .fig { font-size: 22px; }
-      .sel-head { flex-wrap: wrap; gap: 10px; }
-      /* Sub-mode rows put the category label above its chips instead of beside them. */
-      .sel-row { flex-direction: column; gap: 6px; }
-      .sel-label { width: auto; padding-top: 0; }
-      .sel-main { align-items: center; padding: 6px 12px 6px 0; }
+      .stat { padding: 10px 0; flex-direction: row; align-items: baseline; justify-content: space-between; }
+      .fig { font-size: 18px; }
+      .sel-main { min-height: 44px; }
       .sel-main input { width: 20px; height: 20px; }
+      .sel-row .chips { padding-left: 0; }
       .cat-name { width: 88px; overflow-wrap: anywhere; }
       .cat-net { width: 86px; font-size: 12px; }
       /* A year is 52 weekly bars: give the narrow width to the bars, not the gaps. */

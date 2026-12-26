@@ -201,15 +201,16 @@ export class ApiService {
 
   // ---- reports ----
   // `categories` null => all; empty array => none selected.
-  getReport(from: string, to: string, categories: string[] | null, groupBy: 'main' | 'sub'): Observable<Report> {
-    let params = new HttpParams().set('from', from).set('to', to).set('groupBy', groupBy);
-    if (categories !== null) params = params.set('categories', categories.join(','));
+  /** `subs` are the sub-category ids to count (null = all), whichever way the result is grouped. */
+  getReport(from: string, to: string, subs: string[] | null, groupBy: 'main' | 'sub'): Observable<Report> {
+    let params = new HttpParams().set('from', from).set('to', to).set('groupBy', groupBy).set('selectBy', 'sub');
+    if (subs !== null) params = params.set('categories', subs.join(','));
     return this.http.get<Report>(`${this.base}/api/report`, { params });
   }
 
   /** The report as an .xlsx workbook (fixed sheets and charts); see ReportExport on the server. */
   exportReport(body: {
-    from: string; to: string; groupBy: 'main' | 'sub'; categories: string[] | null; labels: Record<string, string>;
+    from: string; to: string; groupBy: 'main' | 'sub'; selectBy: 'sub'; categories: string[] | null; labels: Record<string, string>;
   }): Observable<Blob> {
     return this.http.post(`${this.base}/api/export/report`, body, { responseType: 'blob' });
   }

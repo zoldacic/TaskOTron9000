@@ -13,8 +13,10 @@ export interface DrillOpts {
   /** Inclusive ISO yyyy-MM-dd range, the report's date window. */
   start: string;
   end: string;
-  /** Selection/breakdown grain, matching the report's groupBy. */
+  /** Breakdown grain, matching the report's groupBy. */
   mode: 'main' | 'sub';
+  /** What `sel` and `universe` hold, matching the report's selectBy; default the same as `mode`. */
+  selectBy?: 'main' | 'sub';
   /** Selected ids in that grain; null = all. */
   sel: string[] | null;
   /** Every selectable id in the grain: all main ids, or all sub ids. */
@@ -30,18 +32,19 @@ export interface DrillOpts {
  */
 export function drillCategory(todos: Todo[], catId: string, o: DrillOpts): Todo[] {
   const bySub = o.mode === 'sub';
+  const selectSubs = (o.selectBy ?? o.mode) === 'sub';
   const sel = new Set(o.sel ?? [...o.universe, UNCATEGORIZED]);
 
-  // A task is included when its selection key matches the chosen set. In "sub" mode the key is
-  // any of its subs; in "main" mode its single main. Tasks with no key fall under UNCATEGORIZED.
-  const included = (t: Todo): boolean => bySub
+  // A task is included when its selection key matches the chosen set. Selecting subs, the
+  // key is any of its subs; selecting mains, its single main. Tasks with no key fall under UNCATEGORIZED.
+  const included = (t: Todo): boolean => selectSubs
     ? (t.catIds.length > 0 ? t.catIds.some((c) => sel.has(c)) : sel.has(UNCATEGORIZED))
     : (t.mainId ? sel.has(t.mainId) : sel.has(UNCATEGORIZED));
 
   // The single bucket a task contributes to — its main, or the first of its subs that is
   // selected. No task is counted twice, so the rows here partition the report's tasks.
   const catKey = (t: Todo): string => bySub
-    ? (t.catIds.find((c) => sel.has(c)) ?? UNCATEGORIZED)
+    ? (t.catIds.find((c) => !selectSubs || sel.has(c)) ?? UNCATEGORIZED)
     : (t.mainId || UNCATEGORIZED);
 
   return todos

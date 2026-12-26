@@ -43,6 +43,14 @@ const bySub = (p: Partial<DrillOpts> = {}): DrillOpts =>
 
 const sum = (list: Todo[]) => list.reduce((s, t) => s + (t.amount ?? 0), 0);
 
+describe('drillCategory — subs selected, grouped by main', () => {
+  it('lists only the selected subs\' tasks under their main', () => {
+    const o = opts({ selectBy: 'sub', universe: SUBS, sel: ['pl', 'he'] });
+    expect(sum(drillCategory(seed(), 'personal', o))).toBeCloseTo(-18.99 - 15.99, 10);
+    expect(sum(drillCategory(seed(), 'home', o))).toBeCloseTo(-76.2 + 32.4 - 52.4, 10);
+  });
+});
+
 describe('drillCategory — main grain', () => {
   it('returns the tasks whose main is the bar, and they sum to the bar net', () => {
     const rows = drillCategory(seed(), 'personal', opts());

@@ -40,15 +40,15 @@ public static class ReportExport
     public static byte[] Build(
         IReadOnlyList<ExportTask> tasks, DateOnly from, DateOnly to, IReadOnlyCollection<string>? selection,
         string groupBy, IReadOnlyList<ReportMain> mains, IReadOnlyList<ReportSub> subs,
-        IReadOnlyDictionary<string, string>? labels, DateOnly today)
+        IReadOnlyDictionary<string, string>? labels, DateOnly today, string? selectBy = null)
     {
         string L(string key) => labels is not null && labels.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v)
             ? v : EnglishLabels[key];
         string Name(ReportCategory c) => c.Id == ReportBuilder.Uncategorized ? L("uncategorized") : c.Name;
 
         var reportTasks = tasks.Select(t => new ReportTask(t.Due, t.Amount, t.MainId, t.CatIds)).ToList();
-        var report = ReportBuilder.Build(reportTasks, from, to, selection, groupBy, mains, subs, granularity: "month");
-        var included = ReportBuilder.Selector(from, to, selection, groupBy, mains, subs);
+        var report = ReportBuilder.Build(reportTasks, from, to, selection, groupBy, mains, subs, granularity: "month", selectBy);
+        var included = ReportBuilder.Selector(from, to, selection, selectBy ?? groupBy, mains, subs);
         var listed = tasks.Where((t, i) => included(reportTasks[i]))
             .OrderBy(t => t.Due).ThenBy(t => t.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
         var cats = report.CategoryBreakdown;

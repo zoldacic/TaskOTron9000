@@ -364,9 +364,14 @@ export class TaskStore {
   // ---- reports ----
   readonly repStart = signal('2026-07-01');
   readonly repEnd = signal('2026-07-31');
-  // Selection grain: 'main' → repSel holds main ids; 'sub' → repSel holds sub ids.
+  // How the charts split the selected tasks. It doesn't affect what is selected.
   readonly repMode = signal<'main' | 'sub'>('main');
-  readonly repSel = signal<string[] | null>(null); // null = all
+  /** The sub ids that count, plus '__none__' for tasks without a sub; null = all. */
+  readonly repSel = signal<string[] | null>(null);
+  /** The selection list is folded away until opened, so the charts are in view. */
+  readonly repSelOpen = signal(false);
+  /** Mains in that list showing their subs. */
+  readonly repMainsOpen = signal<ReadonlySet<string>>(new Set());
   readonly repExporting = signal(false);
   readonly repExportError = signal<string | null>(null);
   // Time-series chart style; purely presentational, so switching needs no reload.
@@ -2021,7 +2026,7 @@ export class TaskStore {
     try {
       const labels = Object.fromEntries(EXPORT_LABELS.map((k) => [k, this.t(`export.label.${k}`)]));
       const blob = await firstValueFrom(this.api.exportReport({
-        from: this.repStart(), to: this.repEnd(), groupBy: this.repMode(), categories: this.repSel(), labels,
+        from: this.repStart(), to: this.repEnd(), groupBy: this.repMode(), selectBy: 'sub', categories: this.repSel(), labels,
       }));
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2043,37 +2048,57 @@ export class TaskStore {
   readonly repDrillRows = computed<Todo[]>(() => {
     const cat = this.repDrill();
     if (!cat) return [];
-    const mode = this.repMode();
     return drillCategory(this.todos(), cat.id, {
       start: this.repStart(),
       end: this.repEnd(),
-      mode,
+      mode: this.repMode(),
+      selectBy: 'sub',
       sel: this.repSel(),
-      universe: mode === 'main' ? this.mains().map((m) => m.id) : this.allSubIds(),
+      universe: this.allSubIds(),
     });
   });
   allSubIds(): string[] { return this.subs().map((s) => s.id); }
-  /** Every selectable id in the current grain, plus the "uncategorized" pseudo-id. */
+  /** Every selectable id: all subs plus the "uncategorized" pseudo-id. */
   private repUniverse(): string[] {
-    const ids = this.repMode() === 'main'
-      ? this.mains().map((m) => m.id)
-      : this.allSubIds();
-    return [...ids, '__none__'];
+    return [...this.allSubIds(), '__none__'];
   }
-  /** Toggle a single main/sub id in the current grain. */
+  /** Toggle a single sub id (or '__none__'). */
   repToggle(id: string): void {
-    const cur = this.repSel() == null ? [...this.repUniverse()] : [...this.repSel()!];
+    const cur = [...(this.repSel() ?? this.repUniverse())];
     const i = cur.indexOf(id);
     if (i >= 0) cur.splice(i, 1); else cur.push(id);
     this.repSel.set(cur);
     void this.loadReport();
   }
-  /** How many of a main's subs the sub-category report includes: all, some or none of them. */
-  repMainState(mainId: string): 'all' | 'some' | 'none' {
+  /** How many of a main's subs the report includes. */
+  repMainCount(mainId: string): number {
     const sel = this.repSel();
     const subs = this.subsOf(mainId);
-    const n = sel === null ? subs.length : subs.filter((s) => sel.includes(s.id)).length;
-    return n === 0 ? 'none' : n === subs.length ? 'all' : 'some';
+    return sel === null ? subs.length : subs.filter((s) => sel.includes(s.id)).length;
+  }
+  /** Whether the report includes all, some or none of a main's subs. */
+  repMainState(mainId: string): 'all' | 'some' | 'none' {
+    const n = this.repMainCount(mainId);
+    return n === 0 ? 'none' : n === this.subsOf(mainId).length ? 'all' : 'some';
+  }
+  /** The selection in a few words: "All categories", or "Fordon 5/6, Mat +2 more". */
+  readonly repSelSummary = computed(() => {
+    const sel = this.repSel();
+    if (sel === null || this.repUniverse().every((id) => sel.includes(id))) return this.t('report.includeAll');
+    const names = this.mains().filter((m) => this.repMainCount(m.id) > 0).map((m) => {
+      const n = this.repMainCount(m.id), of = this.subsOf(m.id).length;
+      return n === of ? m.name : `${m.name} ${n}/${of}`;
+    });
+    if (sel.includes('__none__')) names.push(this.t('report.uncategorized'));
+    if (!names.length) return this.t('report.includeNone');
+    const more = names.length - 3;
+    return names.slice(0, 3).join(', ') + (more > 0 ? ' ' + this.t('report.includeMore', { count: more }) : '');
+  });
+  /** Show or hide a main's subs in the selection list. */
+  toggleRepMainOpen(mainId: string): void {
+    const next = new Set(this.repMainsOpen());
+    if (!next.delete(mainId)) next.add(mainId);
+    this.repMainsOpen.set(next);
   }
   /** Select every sub of a main, or clear them when all are already selected. */
   repToggleMain(mainId: string): void {
@@ -2083,30 +2108,11 @@ export class TaskStore {
     this.repSel.set(this.repMainState(mainId) === 'all' ? rest : [...rest, ...ids]);
     void this.loadReport();
   }
-  /** The selection left behind in the other grain, and what it was carried over as. */
-  private repLeft: { sel: string[] | null; carried: string[] | null } | null = null;
-  /**
-   * Switch selection grain and carry the selection over: a main becomes its subs, and a main with
-   * any sub selected becomes that main. Going back without changing anything restores exactly what
-   * was selected before (a main can't show that only some of its subs were chosen).
-   */
+  /** Split the charts by main or by sub category; what is selected stays the same. */
   setRepMode(mode: 'main' | 'sub'): void {
     if (this.repMode() === mode) return;
-    const sel = this.repSel();
-    const left = this.repLeft;
-    const untouched = left && JSON.stringify(left.carried) === JSON.stringify(sel);
-    const carried = untouched ? left.sel : this.carryRepSel(sel, mode);
-    this.repLeft = { sel, carried };
     this.repMode.set(mode);
-    this.repSel.set(carried);
     void this.loadReport();
-  }
-  private carryRepSel(sel: string[] | null, to: 'main' | 'sub'): string[] | null {
-    if (sel === null) return null;
-    const ids = to === 'sub'
-      ? this.subs().filter((s) => sel.includes(s.mainId)).map((s) => s.id)
-      : this.mains().filter((m) => this.subsOf(m.id).some((s) => sel.includes(s.id))).map((m) => m.id);
-    return sel.includes('__none__') ? [...ids, '__none__'] : ids;
   }
   repAll(): void { this.repSel.set(null); void this.loadReport(); }
   repNone(): void { this.repSel.set([]); void this.loadReport(); }
