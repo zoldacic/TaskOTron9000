@@ -27,6 +27,13 @@ describe('dupSignature', () => {
     expect(dupSignature('MAXI ICA STO', -1, null)).not.toBe(dupSignature('MAXI ICA', -1, null));
   });
 
+  it('ignores the purchase date SEB\'s CSV puts after a short name', () => {
+    const pdf = dupSignature('TACOBAR', -360, '2026-12-09');
+    expect(dupSignature('TACOBAR /26-12-05', -360, '2026-12-09')).toBe(pdf);
+    expect(dupSignature('TACOBAR     /26-12-05', -360, '2026-12-09')).toBe(pdf);
+    expect(dupSignature('OKQ8 /26-11-20', -1, null)).not.toBe(dupSignature('OKQ8 SOLB /26-11-20', -1, null));
+  });
+
   it('compares amounts to the cent and keeps "no amount" distinct from zero', () => {
     expect(dupSignature('a', 120.5, null)).toBe(dupSignature('a', 120.5, null));
     expect(dupSignature('a', null, null)).not.toBe(dupSignature('a', 0, null));

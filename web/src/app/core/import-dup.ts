@@ -14,12 +14,15 @@ import { ImportRow, Todo } from '../models';
  */
 /** How much of a title SEB's PDF statement keeps. */
 const TITLE_CHARS = 12;
+/** The purchase date SEB's CSV puts after a card purchase's name. */
+const PURCHASE_DATE = /\s*\/\d{2}-\d{2}-\d{2}\s*$/;
 
 export function dupSignature(title: string, amount: number | null, date: string | null): string {
   // Only the first 12 characters count: SEB's PDF statement cuts the text there (and collapses
   // double spaces), so "APOTEKET AVI/26-01-06" from the CSV and "Apoteket Avi" from the PDF
-  // are the same transaction.
-  const t = title.trim().toLowerCase().slice(0, TITLE_CHARS).replace(/\s+/g, ' ').trim();
+  // are the same transaction. SEB's CSV also ends card purchases with the purchase date; it goes
+  // first, or a short name would keep part of it ("TACOBAR /26-12-05" against "TACOBAR").
+  const t = title.replace(PURCHASE_DATE, '').trim().toLowerCase().slice(0, TITLE_CHARS).replace(/\s+/g, ' ').trim();
   return `${t}|${amount == null ? '' : amount.toFixed(2)}|${date ?? ''}`;
 }
 
