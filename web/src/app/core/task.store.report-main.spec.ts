@@ -49,6 +49,42 @@ describe('TaskStore report: toggle a whole main category', () => {
     expect([...store.repSel()!].sort()).toEqual(['fuel', 'park']);
   });
 
+  it('keeps "None" when switching view and back', () => {
+    store.repNone();
+    store.setRepMode('main');
+    expect(store.repSel()).toEqual([]);
+    store.setRepMode('sub');
+    expect(store.repSel()).toEqual([]);
+    expect(asked.at(-1)).toEqual([]);
+  });
+
+  it('opens a chosen main as its subs, and "all" stays all', () => {
+    store.setRepMode('main');
+    expect(store.repSel()).toBeNull();
+    store.repNone();
+    store.repToggle('car');
+    store.setRepMode('sub');
+    expect(store.repSel()).toEqual(['fuel', 'park']);
+  });
+
+  it('restores a partial selection of subs after a look at the mains', () => {
+    store.repNone();
+    store.repToggle('park');
+    store.setRepMode('main');
+    expect(store.repSel()).toEqual(['car']);
+    store.setRepMode('sub');
+    expect(store.repSel()).toEqual(['park']);
+  });
+
+  it('follows a change made in the other view instead of restoring', () => {
+    store.repNone();
+    store.repToggle('park');
+    store.setRepMode('main');
+    store.repToggle('fun');
+    store.setRepMode('sub');
+    expect(store.repSel()).toEqual(['fuel', 'park', 'books']);
+  });
+
   it('does nothing for a main without subs', () => {
     store.repToggleMain('empty');
     expect(store.repSel()).toBeNull();

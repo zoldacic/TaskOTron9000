@@ -122,21 +122,21 @@ import { DateInputComponent } from '../../shared/date-input.component';
                 @for (b of r.buckets; track $index) {
                   <div class="bucket">
                     @if (multiColor()) {
-                      <div class="pos-area"><div class="stack up">
+                      <div class="pos-area" [style.flex-grow]="barScale().up"><div class="stack up">
                         @for (seg of segsUp(b); track seg.ci) {
                           <div class="seg-block" [style.height.%]="seg.pct" [style.background]="catColor(seg.ci)"></div>
                         }
                       </div></div>
                       <div class="axis"></div>
-                      <div class="neg-area"><div class="stack down">
+                      <div class="neg-area" [style.flex-grow]="barScale().down"><div class="stack down">
                         @for (seg of segsDown(b); track seg.ci) {
                           <div class="seg-block" [style.height.%]="seg.pct" [style.background]="catColor(seg.ci)"></div>
                         }
                       </div></div>
                     } @else {
-                      <div class="pos-area"><div class="bar pos" [style.height.%]="b.net > 0 ? b.net / maxBucket() * 100 : 0"></div></div>
+                      <div class="pos-area" [style.flex-grow]="barScale().up"><div class="bar pos" [style.height.%]="b.net > 0 ? b.net / barScale().up * 100 : 0"></div></div>
                       <div class="axis"></div>
-                      <div class="neg-area"><div class="bar neg" [style.height.%]="b.net < 0 ? -b.net / maxBucket() * 100 : 0"></div></div>
+                      <div class="neg-area" [style.flex-grow]="barScale().down"><div class="bar neg" [style.height.%]="b.net < 0 ? -b.net / barScale().down * 100 : 0"></div></div>
                     }
                     <div class="b-label" [class.hide]="!showAxisLabel($index)">{{ b.label }}</div>
                   </div>
@@ -280,8 +280,8 @@ import { DateInputComponent } from '../../shared/date-input.component';
     .chart-kicker { margin-bottom: 0; }
     .chart { display: flex; align-items: stretch; gap: 6px; height: 200px; }
     .bucket { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .pos-area { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
-    .neg-area { flex: 1; display: flex; align-items: flex-start; justify-content: center; }
+    .pos-area { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; justify-content: center; }
+    .neg-area { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-start; justify-content: center; }
     .bar { width: 66%; }
     .bar.pos { background: var(--color-income); box-shadow: 0 0 12px -4px var(--color-income); }
     .bar.neg { background: var(--color-danger); box-shadow: 0 0 12px -4px var(--color-danger); }
@@ -365,8 +365,11 @@ import { DateInputComponent } from '../../shared/date-input.component';
       .sel-label { width: auto; padding-top: 0; }
       .sel-main { align-items: center; padding: 6px 12px 6px 0; }
       .sel-main input { width: 20px; height: 20px; }
-      .cat-name { width: 84px; }
-      .cat-net { width: 72px; }
+      .cat-name { width: 88px; overflow-wrap: anywhere; }
+      .cat-net { width: 86px; font-size: 12px; }
+      /* A year is 52 weekly bars: give the narrow width to the bars, not the gaps. */
+      .chart { gap: 1px; }
+      .chart .bar, .chart .stack { width: 86%; }
       /* Tighter Y-axis gutter so the plot keeps most of the narrow width. */
       .y-axis { width: 52px; }
       .y-tick { right: 6px; font-size: 9px; }
@@ -393,9 +396,6 @@ export class ReportViewComponent implements OnInit {
   granLabel(g: string): string {
     return this.store.t(g === 'day' ? 'report.gran.daily' : g === 'week' ? 'report.gran.weekly' : 'report.gran.monthly');
   }
-
-  maxBucket = computed(() =>
-    Math.max(1, ...(this.store.report()?.buckets ?? []).map((b) => Math.abs(b.net))));
 
   // With finer granularity a range can carry dozens of buckets, so only label every
   // Nth tick (~a dozen total) — enough to read the axis without the text colliding.
@@ -514,16 +514,21 @@ export class ReportViewComponent implements OnInit {
     return { lines, area, multi, zeroY: zeroY.toFixed(2), yTicks };
   });
 
-  // When stacking per-category segments a bucket can carry both inflow and outflow,
-  // so scale by the largest gross positive/negative stack across all buckets (not net).
-  private bucketScale = computed(() => {
-    let m = 1;
+  // The tallest bar above and below the axis. The chart's height is shared out in that
+  // proportion, so spending-only selections use all of it while both sides keep one scale.
+  // When stacking per-category segments a bucket can carry both inflow and outflow, so
+  // those count gross (not net).
+  readonly barScale = computed(() => {
+    let up = 0, down = 0;
     for (const b of this.store.report()?.buckets ?? []) {
       let pos = 0, neg = 0;
-      for (const p of b.parts) { if (p > 0) pos += p; else neg -= p; }
-      m = Math.max(m, pos, neg);
+      for (const p of this.multiColor() ? b.parts : [b.net]) { if (p > 0) pos += p; else neg -= p; }
+      up = Math.max(up, pos);
+      down = Math.max(down, neg);
     }
-    return m;
+    // A side without bars keeps a sliver, so nothing is divided by zero.
+    const min = Math.max(1, (up + down) / 1000);
+    return { up: Math.max(up, min), down: Math.max(down, min) };
   });
 
   segsUp(b: ReportBucket) { return this.segs(b, +1); }
@@ -532,7 +537,7 @@ export class ReportViewComponent implements OnInit {
   // Positive (sign +1) or negative (sign -1) per-category segments for one bucket,
   // as a stack-height percentage keyed by category index (for its palette color).
   private segs(b: ReportBucket, sign: number) {
-    const scale = this.bucketScale();
+    const scale = sign > 0 ? this.barScale().up : this.barScale().down;
     const out: { ci: number; pct: number }[] = [];
     b.parts.forEach((v, ci) => {
       if (Math.sign(v) === sign) out.push({ ci, pct: Math.abs(v) / scale * 100 });

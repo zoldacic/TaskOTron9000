@@ -2083,12 +2083,30 @@ export class TaskStore {
     this.repSel.set(this.repMainState(mainId) === 'all' ? rest : [...rest, ...ids]);
     void this.loadReport();
   }
-  /** Switch selection grain; resets to "all" since ids live in different namespaces. */
+  /** The selection left behind in the other grain, and what it was carried over as. */
+  private repLeft: { sel: string[] | null; carried: string[] | null } | null = null;
+  /**
+   * Switch selection grain and carry the selection over: a main becomes its subs, and a main with
+   * any sub selected becomes that main. Going back without changing anything restores exactly what
+   * was selected before (a main can't show that only some of its subs were chosen).
+   */
   setRepMode(mode: 'main' | 'sub'): void {
     if (this.repMode() === mode) return;
+    const sel = this.repSel();
+    const left = this.repLeft;
+    const untouched = left && JSON.stringify(left.carried) === JSON.stringify(sel);
+    const carried = untouched ? left.sel : this.carryRepSel(sel, mode);
+    this.repLeft = { sel, carried };
     this.repMode.set(mode);
-    this.repSel.set(null);
+    this.repSel.set(carried);
     void this.loadReport();
+  }
+  private carryRepSel(sel: string[] | null, to: 'main' | 'sub'): string[] | null {
+    if (sel === null) return null;
+    const ids = to === 'sub'
+      ? this.subs().filter((s) => sel.includes(s.mainId)).map((s) => s.id)
+      : this.mains().filter((m) => this.subsOf(m.id).some((s) => sel.includes(s.id))).map((m) => m.id);
+    return sel.includes('__none__') ? [...ids, '__none__'] : ids;
   }
   repAll(): void { this.repSel.set(null); void this.loadReport(); }
   repNone(): void { this.repSel.set([]); void this.loadReport(); }
