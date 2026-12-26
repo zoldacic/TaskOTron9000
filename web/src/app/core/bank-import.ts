@@ -54,11 +54,19 @@ export function parseSebCsv(text: string): string[] {
   return rows;
 }
 
-/** A data row starts with a dd.MM.yyyy date; the header and footer rows do not. */
-const OKQ8_DATE = /^(\d{2})\.(\d{2})\.(\d{4})$/;
+/**
+ * A data row starts with a date; the header and footer rows do not. OKQ8 wrote
+ * dd.MM.yyyy until its export changed to yyyy-MM-dd (seen December 2026).
+ */
+function okq8Date(col: string): string | null {
+  const old = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(col);
+  if (old) return `${old[3]}-${old[2]}-${old[1]}`;
+  return /^\d{4}-\d{2}-\d{2}$/.test(col) ? col : null;
+}
 
 /**
- * Parses an OKQ8 credit-card "Transaktioner" CSV export (Windows-1252, no BOM).
+ * Parses an OKQ8 credit-card "Transaktioner" CSV export (older files are
+ * Windows-1252, newer ones UTF-8 with a BOM).
  *
  * Columns are semicolon-separated:
  *   Datum;Typ;Beskrivning;Belopp in;Belopp ut;Valuta;Originalt belopp;Valuta;Kurs
@@ -68,8 +76,8 @@ const OKQ8_DATE = /^(\d{2})\.(\d{2})\.(\d{4})$/;
  *    which one is filled rather than from the value;
  *  - amounts are Swedish — a non-breaking space groups thousands and a comma is
  *    the decimal separator ("1 243,01"), and the bank's minus sign survived its
- *    own Latin-1 export as a literal "?" ("?1 243,01"). We keep only digits and
- *    separators and re-sign the value ourselves;
+ *    own Latin-1 export as a literal "?" ("?1 243,01"); newer files have a real
+ *    "-". We keep only digits and separators and re-sign the value ourselves;
  *  - descriptions carry a ", <city>" suffix, dropped so the same merchant always
  *    yields the same title (title defaults and duplicate detection match on it);
  *  - the file ends with an empty row and an "Utgående saldo" footer, both of
@@ -86,9 +94,8 @@ export function parseOkq8Csv(text: string): string[] {
     const cols = line.split(';');
     if (cols.length < 5) continue;
 
-    const day = OKQ8_DATE.exec(cols[0].trim());
-    if (!day) continue; // header, blank row or the balance footer
-    const date = `${day[3]}-${day[2]}-${day[1]}`;
+    const date = okq8Date(cols[0].trim());
+    if (!date) continue; // header, blank row or the balance footer
 
     const title = cols[2].split(',')[0].trim(); // "Merchant, City" -> "Merchant"
     if (!title) continue;
@@ -136,8 +143,10 @@ export function detectBankFileType(bytes: ArrayBuffer): BankFileType | null {
   return BANK_FILE_FORMATS.find((f) => f.matchesHeader(first))?.type ?? null;
 }
 
-/** Decodes a bank export file's bytes using that bank's text encoding. */
+/** Decodes a bank export file's bytes: UTF-8 when it has a BOM, else that bank's text encoding. */
 export function decodeBankFile(type: BankFileType, bytes: ArrayBuffer): string {
+  const [a, b, c] = new Uint8Array(bytes);
+  if (a === 0xef && b === 0xbb && c === 0xbf) return new TextDecoder('utf-8').decode(bytes);
   const format = BANK_FILE_FORMATS.find((f) => f.type === type);
   return new TextDecoder(format?.encoding ?? 'utf-8').decode(bytes);
 }

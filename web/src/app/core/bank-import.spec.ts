@@ -56,6 +56,21 @@ describe('bank-import', () => {
     expect(parseOkq8Csv(junk)).toEqual([]);
   });
 
+  it('reads the newer OKQ8 export: UTF-8 with a BOM, ISO dates and a real minus', () => {
+    const bytes = utf8('\uFEFF' + [
+      'Datum;Typ;Beskrivning;Belopp in;Belopp ut;Valuta;Originalt belopp;Valuta;Kurs',
+      '2026-12-24;Köp;OKQ8 Skellefteå Solb, Skellefteå;;-1243,01;SEK;-1243,01;SEK;-',
+      '2026-12-20;Köp;Bg Inbetalning;15400,00;;SEK;15400,00;SEK;-',
+      ';;;;;;;;',
+      'Utgående saldo per :;-5\u00a0429,52 SEK;;;;;;;',
+    ].join('\n'));
+    expect(detectBankFileType(bytes)).toBe('OKQ8');
+    expect(parseBankFile('OKQ8', decodeBankFile('OKQ8', bytes))).toEqual([
+      '2026-12-24\tOKQ8 Skellefteå Solb\t-1243.01',
+      '2026-12-20\tBg Inbetalning\t+15400.00',
+    ]);
+  });
+
   it('parseBankFile routes each type to its parser', () => {
     expect(parseBankFile('SEB', csv)).toEqual(parseSebCsv(csv));
     expect(parseBankFile('OKQ8', okq8)).toEqual(parseOkq8Csv(okq8));
