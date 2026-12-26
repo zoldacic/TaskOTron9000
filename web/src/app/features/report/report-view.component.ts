@@ -16,6 +16,10 @@ import { DateInputComponent } from '../../shared/date-input.component';
         <h1 class="view-title">{{ store.t('report.title') }}</h1>
         <div class="view-sub">{{ store.t('report.sub') }}</div>
         <div class="head-actions">
+          <button class="btn" (click)="store.openSaveReport()">
+            <app-icon name="star" [size]="14" />
+            {{ store.t('report.saved.save') }}
+          </button>
           <button class="btn" [disabled]="store.repExporting()" [title]="store.t('export.hint')" (click)="store.exportReport()">
             <app-icon name="bar-chart" [size]="14" />
             {{ store.repExporting() ? store.t('export.working') : store.t('export.button') }}
@@ -23,6 +27,31 @@ import { DateInputComponent } from '../../shared/date-input.component';
           @if (store.repExportError(); as err) { <span class="export-error">{{ err }}</span> }
         </div>
       </header>
+
+      <!-- saved reports -->
+      @if (store.savedReports().length) {
+        <section class="block rule-2">
+          <div class="kicker">{{ store.t('report.saved.list') }}</div>
+          <div class="saved">
+            @for (s of store.savedReports(); track s.id) {
+              <div class="saved-item" [class.on]="store.repSavedId() === s.id">
+                <button type="button" class="saved-open" [attr.aria-pressed]="store.repSavedId() === s.id"
+                        (click)="store.openSavedReport(s.id)">{{ s.name }}</button>
+                <button type="button" class="saved-del" [attr.aria-label]="store.t('report.saved.delete', { name: s.name })"
+                        [title]="store.t('report.saved.delete', { name: s.name })" (click)="store.askRemoveSavedReport(s.id)">
+                  <app-icon name="trash" [size]="14" />
+                </button>
+              </div>
+            }
+          </div>
+          @if (store.repSavedChanged()) {
+            <button class="btn saved-update" [disabled]="store.repSaving()" (click)="store.updateSavedReport()">
+              {{ store.t('report.saved.update', { name: store.repSaved()?.name ?? '' }) }}
+            </button>
+          }
+          @if (store.saveReportName() === null && store.repSaveError(); as err) { <p class="export-error">{{ err }}</p> }
+        </section>
+      }
 
       <!-- range -->
       <section class="block rule-2">
@@ -32,9 +61,12 @@ import { DateInputComponent } from '../../shared/date-input.component';
           <label class="field"><span class="kicker">{{ store.t('report.to') }}</span>
             <app-date-input [value]="store.repEnd()" (valueChange)="store.setRange(store.repStart(), $event ?? '')" /></label>
           <div class="quick">
-            <button class="btn" (click)="store.quickRange('month')">{{ store.t('report.thisMonth') }}</button>
-            <button class="btn" (click)="store.quickRange('last30')">{{ store.t('report.last30') }}</button>
-            <button class="btn" (click)="store.quickRange('year')">{{ store.t('report.year') }}</button>
+            <button class="btn" [class.on]="store.repPeriod() === 'month'" [attr.aria-pressed]="store.repPeriod() === 'month'"
+                    (click)="store.quickRange('month')">{{ store.t('report.thisMonth') }}</button>
+            <button class="btn" [class.on]="store.repPeriod() === 'last30'" [attr.aria-pressed]="store.repPeriod() === 'last30'"
+                    (click)="store.quickRange('last30')">{{ store.t('report.last30') }}</button>
+            <button class="btn" [class.on]="store.repPeriod() === 'year'" [attr.aria-pressed]="store.repPeriod() === 'year'"
+                    (click)="store.quickRange('year')">{{ store.t('report.year') }}</button>
           </div>
         </div>
       </section>
@@ -280,6 +312,17 @@ import { DateInputComponent } from '../../shared/date-input.component';
     .range { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
     .date { max-width: 190px; font-family: var(--font-mono); }
     .quick { display: flex; gap: 8px; }
+    .quick .btn.on { border-color: var(--color-accent); color: var(--color-accent); }
+    .saved { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .saved-item { display: flex; max-width: 100%; border: 1px solid var(--color-divider); }
+    .saved-item.on { border-color: var(--color-accent); }
+    .saved-item.on .saved-open { color: var(--color-accent); }
+    .saved-open, .saved-del { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; min-height: 36px; }
+    .saved-open { min-width: 0; padding: 6px 4px 6px 12px; font-size: 14px; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+    .saved-del { flex: none; display: flex; align-items: center; padding: 0 12px; color: var(--muted-strong); }
+    .saved-open:hover, .saved-del:hover { background: var(--tint-hover); }
+    .saved-open:focus-visible, .saved-del:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+    .saved-update { margin-top: 10px; max-width: 100%; white-space: normal; height: auto; }
     .fold { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 0;
             background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     .fold-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -389,6 +432,7 @@ import { DateInputComponent } from '../../shared/date-input.component';
       .stats { grid-template-columns: 1fr; margin: 8px 16px; }
       .stat { padding: 10px 0; flex-direction: row; align-items: baseline; justify-content: space-between; }
       .fig { font-size: 18px; }
+      .saved-open, .saved-del { min-height: 44px; }
       .sel-main { min-height: 44px; }
       .sel-main input { width: 20px; height: 20px; }
       .sel-row .chips { padding-left: 0; }

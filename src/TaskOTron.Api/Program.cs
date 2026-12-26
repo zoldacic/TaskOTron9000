@@ -138,6 +138,7 @@ app.MapTodoEndpoints();
 app.MapCategoryEndpoints();
 app.MapBankAccountEndpoints();
 app.MapSavedQueryEndpoints();
+app.MapSavedReportEndpoints();
 app.MapTitleDefaultEndpoints();
 app.MapTitleAliasEndpoints();
 app.MapPushEndpoints();

@@ -5,7 +5,7 @@ import { API_BASE } from './api-base';
 import {
   AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
   BudgetSummary, BudgetWrite, Categories, ImportClaudeSuggestion, ImportCommitRow, ImportRow, Main, NewTaskDefault,
-  Report, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite, Instances,
+  Report, ReportSettings, SavedQuery, SavedReport, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite, Instances,
 } from '../models';
 
 /**
@@ -109,6 +109,20 @@ export class ApiService {
   }
   deleteSavedQuery(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/api/saved-queries/${id}`);
+  }
+
+  // ---- saved reports ----
+  getSavedReports(): Observable<SavedReport[]> {
+    return this.http.get<SavedReport[]>(`${this.base}/api/saved-reports`);
+  }
+  addSavedReport(name: string, settings: ReportSettings): Observable<SavedReport> {
+    return this.http.post<SavedReport>(`${this.base}/api/saved-reports`, { name, settings });
+  }
+  updateSavedReport(id: string, name: string, settings: ReportSettings): Observable<SavedReport> {
+    return this.http.put<SavedReport>(`${this.base}/api/saved-reports/${id}`, { name, settings });
+  }
+  deleteSavedReport(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/api/saved-reports/${id}`);
   }
 
   // ---- budgets ----

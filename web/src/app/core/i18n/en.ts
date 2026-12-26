@@ -305,6 +305,13 @@ export const en = {
   'dialog.saveQuery.placeholder': 'e.g. July groceries',
   'dialog.saveQuery.save': 'Save query',
 
+  // ---- save-report dialog ----
+  'dialog.saveReport.title': 'Save report',
+  'dialog.saveReport.msg': 'Keeps the period, categories and charts you see now. The figures are always up to date when you open it.',
+  'dialog.saveReport.follows': 'The period follows today’s date: {period}.',
+  'dialog.saveReport.fixed': 'The dates are fixed: {from} to {to}.',
+  'dialog.saveReport.placeholder': 'e.g. Car costs this year',
+
   // ---- shared dialog buttons ----
   'common.cancel': 'Cancel',
   'common.save': 'Save',
@@ -322,6 +329,9 @@ export const en = {
   'confirm.deleteSavedQuery.message': 'Do you really want to delete {name}? This can’t be undone.',
   'confirm.deleteSavedQuery.confirm': 'Delete saved query',
   'confirm.thisSavedQuery': 'this saved query',
+  'confirm.deleteSavedReport.title': 'Delete saved report?',
+  'confirm.deleteSavedReport.message': 'Do you really want to delete {name}? Your tasks are not affected.',
+  'confirm.deleteSavedReport.confirm': 'Delete saved report',
   'confirm.deleteMain.title': 'Delete main category?',
   'confirm.deleteMain.message': 'Do you really want to delete {name}?{note} This can’t be undone.',
   'confirm.deleteMain.confirm': 'Delete category',
@@ -664,6 +674,12 @@ export const en = {
   'export.label.uncategorized': 'Uncategorized',
   'export.label.empty': 'No transactions in this period and selection.',
   'report.sub': 'Money in and out across a date range and selected categories.',
+  'report.saved.save': 'Save report…',
+  'report.saved.list': 'Saved reports',
+  'report.saved.delete': 'Delete the saved report {name}',
+  'report.saved.update': 'Save changes to “{name}”',
+  'report.saved.error': 'Couldn’t save “{name}” — that name may already be taken.',
+  'report.saved.updateError': 'Couldn’t save the changes to “{name}”.',
   'report.from': 'From',
   'report.to': 'To',
   'report.thisMonth': 'This month',

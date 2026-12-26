@@ -4,7 +4,7 @@ import { ApiService } from './api.service';
 import {
   AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary,
   Categories, DateKind, ImportClaudeSuggestion, ImportCommitRow, Instance, Instances, ImportRow, Main, NewTaskDefault, Recurrence,
-  Report, ReportCategory, SavedQuery, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
+  Report, ReportCategory, ReportPeriod, ReportSettings, SavedQuery, SavedReport, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
 } from '../models';
 import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday, isOverdue, Filter } from './todo-util';
 import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
@@ -364,6 +364,8 @@ export class TaskStore {
   // ---- reports ----
   readonly repStart = signal('2026-07-01');
   readonly repEnd = signal('2026-07-31');
+  /** Which quick range the dates came from; 'custom' once a date is picked by hand. */
+  readonly repPeriod = signal<ReportPeriod>('custom');
   // How the charts split the selected tasks. It doesn't affect what is selected.
   readonly repMode = signal<'main' | 'sub'>('main');
   /** The sub ids that count, plus '__none__' for tasks without a sub; null = all. */
@@ -381,6 +383,13 @@ export class TaskStore {
   readonly report = signal<Report | null>(null);
   // Non-null => the "what's in this bar" dialog is open for that breakdown row.
   readonly repDrill = signal<ReportCategory | null>(null);
+
+  // Saved reports keep the settings above under a name, never the figures.
+  readonly savedReports = signal<SavedReport[]>([]);
+  readonly repSavedId = signal<string | null>(null); // the saved report that is open
+  readonly saveReportName = signal<string | null>(null); // non-null => "name this report" dialog open
+  readonly repSaving = signal(false);
+  readonly repSaveError = signal<string | null>(null);
 
   // ---- computed ----
   readonly visibleTodos = computed(() => {
@@ -450,7 +459,7 @@ export class TaskStore {
   async loadAll(): Promise<void> {
     await Promise.all([
       this.refreshTodos(), this.refreshCategories(), this.refreshTitleDefaults(), this.refreshTitleAliases(),
-      this.refreshBankAccounts(), this.refreshSavedQueries(), this.refreshBudgets(), this.refreshNewTaskDefault(),
+      this.refreshBankAccounts(), this.refreshSavedQueries(), this.refreshSavedReports(), this.refreshBudgets(), this.refreshNewTaskDefault(),
     ]);
     if (this.selectedMain() === null) this.selectedMain.set(this.mains()[0]?.id ?? null);
   }
@@ -525,6 +534,9 @@ export class TaskStore {
   }
   async refreshSavedQueries(): Promise<void> {
     this.savedQueries.set(await firstValueFrom(this.api.getSavedQueries()));
+  }
+  async refreshSavedReports(): Promise<void> {
+    this.savedReports.set(await firstValueFrom(this.api.getSavedReports()));
   }
   async refreshBudgets(): Promise<void> {
     this.budgets.set(await firstValueFrom(this.api.getBudgets()));
@@ -2120,7 +2132,8 @@ export class TaskStore {
   setRepChart(chart: 'bars' | 'line' | 'cumulative'): void { this.repChart.set(chart); }
   /** Pick the category-breakdown chart style. No server reload. */
   setRepCatChart(chart: 'bars' | 'donut'): void { this.repCatChart.set(chart); }
-  setRange(from: string, to: string): void {
+  setRange(from: string, to: string, period: ReportPeriod = 'custom'): void {
+    this.repPeriod.set(period);
     this.repStart.set(from);
     this.repEnd.set(to);
     void this.loadReport();
@@ -2130,11 +2143,109 @@ export class TaskStore {
     if (kind === 'month') {
       const s = new Date(now.getFullYear(), now.getMonth(), 1);
       const e = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-      this.setRange(toISO(s), toISO(e));
+      this.setRange(toISO(s), toISO(e), kind);
     } else if (kind === 'last30') {
-      this.setRange(toISO(addDays(now, -29)), toISO(now));
+      this.setRange(toISO(addDays(now, -29)), toISO(now), kind);
     } else {
-      this.setRange(toISO(new Date(now.getFullYear(), 0, 1)), toISO(new Date(now.getFullYear(), 11, 31)));
+      this.setRange(toISO(new Date(now.getFullYear(), 0, 1)), toISO(new Date(now.getFullYear(), 11, 31)), kind);
     }
+  }
+
+  // ---- saved reports ----
+  /** The report as it is set up now, in the form it is saved in. */
+  private readonly repSettings = computed<ReportSettings>(() => {
+    const custom = this.repPeriod() === 'custom';
+    return {
+      period: this.repPeriod(),
+      from: custom ? this.repStart() : null,
+      to: custom ? this.repEnd() : null,
+      categories: this.repKnownSel(this.repSel()),
+      groupBy: this.repMode(),
+      chart: this.repChart(),
+      catChart: this.repCatChart(),
+    };
+  });
+  /** A selection without deleted subs, in a fixed order; null when it covers everything. */
+  private repKnownSel(sel: string[] | null): string[] | null {
+    if (sel === null) return null;
+    const all = this.repUniverse();
+    const known = all.filter((id) => sel.includes(id)).sort();
+    return known.length === all.length ? null : known;
+  }
+  readonly repSaved = computed(() => this.savedReports().find((r) => r.id === this.repSavedId()) ?? null);
+  /** Whether the open saved report has been changed since it was saved. */
+  readonly repSavedChanged = computed(() => {
+    const s = this.repSaved()?.settings;
+    if (!s) return false;
+    const now = this.repSettings();
+    return s.period !== now.period || s.from !== now.from || s.to !== now.to || s.groupBy !== now.groupBy
+      || s.chart !== now.chart || s.catChart !== now.catChart
+      || JSON.stringify(this.repKnownSel(s.categories)) !== JSON.stringify(now.categories);
+  });
+  openSavedReport(id: string): void {
+    const s = this.savedReports().find((r) => r.id === id)?.settings;
+    if (!s) return;
+    this.repSaveError.set(null);
+    this.repSavedId.set(id);
+    this.repSel.set(this.repKnownSel(s.categories));
+    this.repMode.set(s.groupBy);
+    this.repChart.set(s.chart);
+    this.repCatChart.set(s.catChart);
+    // Setting the dates loads the report.
+    if (s.period === 'custom') this.setRange(s.from ?? '', s.to ?? '');
+    else this.quickRange(s.period);
+  }
+  openSaveReport(): void {
+    this.repSaveError.set(null);
+    this.saveReportName.set('');
+  }
+  cancelSaveReport(): void {
+    this.saveReportName.set(null);
+    this.repSaveError.set(null);
+  }
+  async confirmSaveReport(): Promise<void> {
+    const name = (this.saveReportName() ?? '').trim();
+    if (!name || this.repSaving()) return;
+    this.repSaving.set(true);
+    this.repSaveError.set(null);
+    try {
+      const created = await firstValueFrom(this.api.addSavedReport(name, this.repSettings()));
+      this.savedReports.update((all) => [...all, created].sort((a, b) => a.name.localeCompare(b.name)));
+      this.repSavedId.set(created.id);
+      this.saveReportName.set(null);
+    } catch {
+      this.repSaveError.set(this.t('report.saved.error', { name }));
+    } finally {
+      this.repSaving.set(false);
+    }
+  }
+  /** Overwrite the open saved report with the current settings. */
+  async updateSavedReport(): Promise<void> {
+    const r = this.repSaved();
+    if (!r || this.repSaving()) return;
+    this.repSaving.set(true);
+    this.repSaveError.set(null);
+    try {
+      const saved = await firstValueFrom(this.api.updateSavedReport(r.id, r.name, this.repSettings()));
+      this.savedReports.update((all) => all.map((x) => (x.id === saved.id ? saved : x)));
+    } catch {
+      this.repSaveError.set(this.t('report.saved.updateError', { name: r.name }));
+    } finally {
+      this.repSaving.set(false);
+    }
+  }
+  askRemoveSavedReport(id: string): void {
+    const r = this.savedReports().find((x) => x.id === id);
+    if (!r) return;
+    this.ask({
+      title: this.t('confirm.deleteSavedReport.title'),
+      message: this.t('confirm.deleteSavedReport.message', { name: `“${r.name}”` }),
+      confirmLabel: this.t('confirm.deleteSavedReport.confirm'),
+      run: async () => {
+        await firstValueFrom(this.api.deleteSavedReport(id));
+        if (this.repSavedId() === id) this.repSavedId.set(null);
+        await this.refreshSavedReports();
+      },
+    });
   }
 }

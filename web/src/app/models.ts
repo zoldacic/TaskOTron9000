@@ -192,6 +192,26 @@ export interface SavedQuery {
   query: TaskQuery;
 }
 
+/** A report period that follows today's date, or 'custom' for fixed dates. */
+export type ReportPeriod = 'month' | 'last30' | 'year' | 'custom';
+
+/** How a spending report is set up. Mirrors the backend ReportSettingsDto. */
+export interface ReportSettings {
+  period: ReportPeriod;
+  from: string | null; // custom period only
+  to: string | null; // custom period only
+  categories: string[] | null; // sub ids plus '__none__'; null = all
+  groupBy: 'main' | 'sub';
+  chart: 'bars' | 'line' | 'cumulative';
+  catChart: 'bars' | 'donut';
+}
+
+export interface SavedReport {
+  id: string;
+  name: string;
+  settings: ReportSettings;
+}
+
 export interface ImportRow {
   key: number;
   title: string;

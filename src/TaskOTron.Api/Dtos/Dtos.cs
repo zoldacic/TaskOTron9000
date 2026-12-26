@@ -86,6 +86,21 @@ public record TaskQueryDto(
 public record SavedQueryDto(string Id, string Name, TaskQueryDto Query);
 public record SavedQueryWriteDto(string Name, TaskQueryDto Query);
 
+// ---- Saved reports ----
+// How a spending report is set up. A relative period is worked out from today's date by the
+// client each time the report is opened; only "custom" keeps its dates.
+public record ReportSettingsDto(
+    string Period,            // "month" | "last30" | "year" | "custom"
+    string? From,             // inclusive ISO yyyy-MM-dd, custom only
+    string? To,               // inclusive ISO yyyy-MM-dd, custom only
+    List<string>? Categories, // sub ids plus "__none__"; null = all, empty = none
+    string GroupBy,           // "main" | "sub"
+    string Chart,             // "bars" | "line" | "cumulative"
+    string CatChart);         // "bars" | "donut"
+
+public record SavedReportDto(string Id, string Name, ReportSettingsDto Settings);
+public record SavedReportWriteDto(string Name, ReportSettingsDto Settings);
+
 // ---- Budgets ----
 // Planned money. Kept apart from tasks everywhere except BudgetCompareDto, which is read-only.
 // Amounts are signed like TodoDto.Amount: negative = planned spend, positive = planned income.

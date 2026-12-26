@@ -305,6 +305,13 @@ export const sv: Record<TranslationKey, string> = {
   'dialog.saveQuery.placeholder': 't.ex. juli-matvaror',
   'dialog.saveQuery.save': 'Spara sökning',
 
+  // ---- save-report dialog ----
+  'dialog.saveReport.title': 'Spara rapport',
+  'dialog.saveReport.msg': 'Sparar perioden, kategorierna och diagrammen du ser nu. Siffrorna är alltid aktuella när du öppnar den.',
+  'dialog.saveReport.follows': 'Perioden följer dagens datum: {period}.',
+  'dialog.saveReport.fixed': 'Datumen är fasta: {from} till {to}.',
+  'dialog.saveReport.placeholder': 't.ex. Bilkostnader i år',
+
   // ---- shared dialog buttons ----
   'common.cancel': 'Avbryt',
   'common.save': 'Spara',
@@ -322,6 +329,9 @@ export const sv: Record<TranslationKey, string> = {
   'confirm.deleteSavedQuery.message': 'Vill du verkligen ta bort {name}? Detta kan inte ångras.',
   'confirm.deleteSavedQuery.confirm': 'Ta bort sparad sökning',
   'confirm.thisSavedQuery': 'den här sparade sökningen',
+  'confirm.deleteSavedReport.title': 'Ta bort sparad rapport?',
+  'confirm.deleteSavedReport.message': 'Vill du verkligen ta bort {name}? Dina uppgifter påverkas inte.',
+  'confirm.deleteSavedReport.confirm': 'Ta bort sparad rapport',
   'confirm.deleteMain.title': 'Ta bort huvudkategori?',
   'confirm.deleteMain.message': 'Vill du verkligen ta bort {name}?{note} Detta kan inte ångras.',
   'confirm.deleteMain.confirm': 'Ta bort kategori',
@@ -664,6 +674,12 @@ export const sv: Record<TranslationKey, string> = {
   'export.label.uncategorized': 'Okategoriserat',
   'export.label.empty': 'Inga transaktioner i den här perioden och det här urvalet.',
   'report.sub': 'Pengar in och ut över ett datumintervall och valda kategorier.',
+  'report.saved.save': 'Spara rapport…',
+  'report.saved.list': 'Sparade rapporter',
+  'report.saved.delete': 'Ta bort den sparade rapporten {name}',
+  'report.saved.update': 'Spara ändringar i ”{name}”',
+  'report.saved.error': 'Kunde inte spara ”{name}” — det namnet kanske redan är taget.',
+  'report.saved.updateError': 'Kunde inte spara ändringarna i ”{name}”.',
   'report.from': 'Från',
   'report.to': 'Till',
   'report.thisMonth': 'Denna månad',

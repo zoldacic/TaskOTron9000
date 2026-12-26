@@ -16,6 +16,7 @@ import { ImportClaudeDialogComponent } from './dialogs/import-claude-dialog.comp
 import { ImportSplitDialogComponent } from './dialogs/import-split-dialog.component';
 import { ConfirmDialogComponent } from './dialogs/confirm-dialog.component';
 import { SaveQueryDialogComponent } from './dialogs/save-query-dialog.component';
+import { SaveReportDialogComponent } from './dialogs/save-report-dialog.component';
 import { VoiceDialogComponent } from './dialogs/voice-dialog.component';
 import { ReportDrillDialogComponent } from './dialogs/report-drill-dialog.component';
 import { BudgetDialogComponent } from './dialogs/budget-dialog.component';
@@ -29,7 +30,7 @@ import { IconComponent } from './shared/icon.component';
     RouterOutlet, LoginViewComponent, TitleBarComponent, SidebarComponent,
     TaskDialogComponent, CategoryRenameDialogComponent, MoveSubDialogComponent,
     ImportCatDialogComponent, ImportClaudeDialogComponent, ImportSplitDialogComponent, ConfirmDialogComponent,
-    SaveQueryDialogComponent, VoiceDialogComponent, ReportDrillDialogComponent,
+    SaveQueryDialogComponent, SaveReportDialogComponent, VoiceDialogComponent, ReportDrillDialogComponent,
     BudgetDialogComponent, BudgetItemDialogComponent, IconComponent, AliasDialogComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',

@@ -174,6 +174,24 @@ namespace TaskOTron.Api.Migrations
                     b.ToTable("SavedQueries");
                 });
 
+            modelBuilder.Entity("TaskOTron.Api.Models.SavedReport", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SettingsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SavedReports");
+                });
+
             modelBuilder.Entity("TaskOTron.Api.Models.Sub", b =>
                 {
                     b.Property<string>("Id")

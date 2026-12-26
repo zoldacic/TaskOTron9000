@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TitleAlias> TitleAliases => Set<TitleAlias>();
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
     public DbSet<SavedQuery> SavedQueries => Set<SavedQuery>();
+    public DbSet<SavedReport> SavedReports => Set<SavedReport>();
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<BudgetItem> BudgetItems => Set<BudgetItem>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
@@ -42,6 +43,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<SavedQuery>(e =>
         {
             e.Property(q => q.Id).ValueGeneratedNever();
+        });
+
+        b.Entity<SavedReport>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
         });
 
         b.Entity<Todo>(e =>

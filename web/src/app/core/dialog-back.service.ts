@@ -21,6 +21,7 @@ export class DialogBackService {
     { open: () => this.store.voiceOpen(), close: () => this.store.cancelVoice() },
     { open: () => this.store.importClaude() !== null, close: () => this.store.cancelImportClaude() },
     { open: () => this.store.saveQueryName() !== null, close: () => this.store.cancelSaveQuery() },
+    { open: () => this.store.saveReportName() !== null, close: () => this.store.cancelSaveReport() },
     ...[
       this.store.aliasDialog, this.store.taskDialog, this.store.catDialog, this.store.moveSubDialog,
       this.store.importSplit, this.store.importCat, this.store.budgetItemDialog, this.store.budgetDialog,
