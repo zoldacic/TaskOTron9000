@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { TaskStore } from '../core/task.store';
 import { sameAmount } from '../core/title-rules';
 import { fmtMoney } from '../core/money-util';
@@ -53,11 +53,15 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
                   <button class="chip" [class.on]="c.catIds.includes(s.id)" (click)="store.toggleImportCat(s.id)">{{ s.name }}</button>
                 }
                 @if (addingTo() === m.id) {
-                  <input #subName class="input new-sub" autofocus [disabled]="saving()"
-                         [placeholder]="store.t('import.newSubPlaceholder', { main: m.name })"
-                         [attr.aria-label]="store.t('import.newSubPlaceholder', { main: m.name })"
-                         (keydown.enter)="addSub(m.id, subName.value)" (keydown.escape)="$event.stopPropagation(); addingTo.set(null)"
-                         (blur)="subName.value.trim() || addingTo.set(null)">
+                  <!-- a real form with a button: phone keyboards often offer "Next" instead of Enter -->
+                  <form class="new-sub" (submit)="$event.preventDefault(); addSub(m.id, subName.value)">
+                    <input #subName class="input" enterkeyhint="done" autocomplete="off" [disabled]="saving()"
+                           [placeholder]="store.t('import.newSubPlaceholder')"
+                           [attr.aria-label]="store.t('import.newSubFor', { main: m.name })"
+                           (keydown.escape)="$event.stopPropagation(); addingTo.set(null)"
+                           (blur)="subName.value.trim() || addingTo.set(null)">
+                    <button type="submit" class="btn btn-primary" [disabled]="saving()">{{ store.t('import.add') }}</button>
+                  </form>
                 } @else {
                   <button class="chip ghost" [attr.aria-label]="store.t('import.newSubFor', { main: m.name })"
                           (click)="addingTo.set(m.id)">+ {{ store.t('import.newSub') }}</button>
@@ -115,7 +119,10 @@ import { ImportVoiceController } from '../features/import/import-voice.controlle
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip.ghost { border-style: dashed; color: var(--muted); }
     .chip.ghost:hover { color: var(--text); border-color: var(--color-accent-400); }
-    .new-sub { width: 220px; padding: 4px 8px; font-size: 13px; }
+    .new-sub { display: flex; gap: 6px; flex: 1 1 100%; }
+    .new-sub .input { flex: 1; min-width: 0; padding: 4px 8px; font-size: 13px; }
+    /* 16px keeps iOS from zooming the page when the field gets focus */
+    @media (max-width: 760px) { .new-sub .input { padding: 8px; font-size: 16px; } }
     .chip.main.on { border-color: var(--color-accent); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
     .note { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
     .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; cursor: pointer; }
@@ -153,10 +160,13 @@ export class ImportCatDialogComponent {
   /** The main whose "+ New" subcategory field is open, if any. */
   readonly addingTo = signal<string | null>(null);
   readonly saving = signal(false);
+  private readonly subName = viewChild<ElementRef<HTMLInputElement>>('subName');
 
   constructor() {
     // A field left open on one row should not greet the next.
     effect(() => { if (!this.store.importCat()) this.addingTo.set(null); });
+    // The autofocus attribute is unreliable for fields added after page load.
+    effect(() => this.subName()?.nativeElement.focus());
   }
 
   async addSub(mainId: string, name: string): Promise<void> {

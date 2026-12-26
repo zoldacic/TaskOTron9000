@@ -269,7 +269,7 @@ export const en = {
   'dialog.importCat.subcategories': 'Subcategories',
   'import.newSub': 'New',
   'import.newSubFor': 'Add a subcategory to {main}',
-  'import.newSubPlaceholder': 'New subcategory in {main}, Enter to add',
+  'import.newSubPlaceholder': 'Subcategory name',
   'import.newSubFailed': 'Could not add the subcategory.',
   'dialog.importCat.note': 'Note',
   'dialog.importCat.notePlaceholder': 'Anything worth remembering?',

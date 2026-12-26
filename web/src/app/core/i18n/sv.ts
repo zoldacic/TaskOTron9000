@@ -269,7 +269,7 @@ export const sv: Record<TranslationKey, string> = {
   'dialog.importCat.subcategories': 'Underkategorier',
   'import.newSub': 'Ny',
   'import.newSubFor': 'Lägg till en underkategori i {main}',
-  'import.newSubPlaceholder': 'Ny underkategori i {main}, Enter för att lägga till',
+  'import.newSubPlaceholder': 'Underkategorins namn',
   'import.newSubFailed': 'Kunde inte lägga till underkategorin.',
   'dialog.importCat.note': 'Anteckning',
   'dialog.importCat.notePlaceholder': 'Något värt att minnas?',
