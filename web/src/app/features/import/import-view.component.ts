@@ -48,10 +48,10 @@ type DupFilter = 'any' | 'only' | 'none';
             <span class="acct-label">{{ store.t('import.bankAccount') }}</span>
             <div class="acct-row">
               <select class="input acct-select" [class.missing]="!store.importAccountId()" [value]="store.importAccountId() ?? ''"
-                      (change)="store.importAccountId.set(selectAccount($event))">
+                      (change)="store.setImportAccount(selectAccount($event))">
                 <option value="" disabled>{{ store.t('import.chooseAccount') }}</option>
                 @for (a of store.bankAccounts(); track a.id) {
-                  <option [value]="a.id">{{ a.name }}</option>
+                  <option [value]="a.id" [selected]="a.id === store.importAccountId()">{{ a.name }}</option>
                 }
               </select>
               @if (selectedAccount(); as a) {

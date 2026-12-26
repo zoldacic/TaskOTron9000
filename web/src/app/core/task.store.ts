@@ -165,6 +165,17 @@ function writeStoredImportMain(mainId: string | null): void {
   } catch { /* storage may be unavailable */ }
 }
 
+const IMPORT_ACCOUNT_KEY = 'tot.importAccount';
+function readStoredImportAccount(): string | null {
+  try { return localStorage.getItem(IMPORT_ACCOUNT_KEY); } catch { return null; }
+}
+function writeStoredImportAccount(id: string | null): void {
+  try {
+    if (id) localStorage.setItem(IMPORT_ACCOUNT_KEY, id);
+    else localStorage.removeItem(IMPORT_ACCOUNT_KEY);
+  } catch { /* storage may be unavailable */ }
+}
+
 const IMPORT_SKIP_DUPS_KEY = 'tot.importSkipDups';
 function readStoredSkipDups(): boolean {
   try { return localStorage.getItem(IMPORT_SKIP_DUPS_KEY) === '1'; } catch { return false; }
@@ -270,7 +281,8 @@ export class TaskStore {
 
   // ---- import ----
   readonly importText = signal('');
-  readonly importAccountId = signal<string | null>(null);
+  // last choice remembered across sessions (validated on load)
+  readonly importAccountId = signal<string | null>(readStoredImportAccount());
   // batch default main for imported tasks; last choice remembered across sessions (validated on load)
   readonly importMainId = signal<string | null>(readStoredImportMain());
   readonly importRows = signal<ImportRow[] | null>(null);
@@ -459,9 +471,9 @@ export class TaskStore {
   }
   async refreshBankAccounts(): Promise<void> {
     this.bankAccounts.set(await firstValueFrom(this.api.getBankAccounts()));
-    // A transaction must have an account: with only one, the import starts with it chosen.
-    const accts = this.bankAccounts();
-    if (this.importAccountId() === null && accts.length === 1) this.importAccountId.set(accts[0].id);
+    // Keep the remembered import account if it still exists. A transaction must have an account:
+    // with only one, the import starts with it chosen.
+    if (!this.bankAccounts().some((a) => a.id === this.importAccountId())) this.setImportAccount(this.defaultAccountId());
   }
   /** The account a new transaction starts with: the only one there is, else none (the user picks). */
   private defaultAccountId(): string | null {
@@ -1470,6 +1482,11 @@ export class TaskStore {
   }
 
   // ---- bank accounts ----
+  /** Set the account imported tasks belong to and remember it across sessions. */
+  setImportAccount(id: string | null): void {
+    this.importAccountId.set(id);
+    writeStoredImportAccount(id);
+  }
   /** Adds a new bank account and selects it for import. */
   async addBankAccount(): Promise<void> {
     const name = this.newBankAccount().trim();
@@ -1479,7 +1496,7 @@ export class TaskStore {
       const created = await firstValueFrom(this.api.addBankAccount(name));
       this.newBankAccount.set('');
       await this.refreshBankAccounts();
-      this.importAccountId.set(created.id);
+      this.setImportAccount(created.id);
     } catch {
       this.bankAccountError.set(this.t('bank.error.add', { name }));
     }
@@ -1489,7 +1506,7 @@ export class TaskStore {
     this.bankAccountError.set(null);
     try {
       await firstValueFrom(this.api.deleteBankAccount(id));
-      if (this.importAccountId() === id) this.importAccountId.set(null);
+      if (this.importAccountId() === id) this.setImportAccount(null);
       await this.refreshBankAccounts();
     } catch {
       this.bankAccountError.set(this.t('bank.error.delete'));
