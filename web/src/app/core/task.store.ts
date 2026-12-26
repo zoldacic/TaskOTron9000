@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Subject, firstValueFrom, takeUntil } from 'rxjs';
 import { ApiService } from './api.service';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../models';
 import { matches, sortTodos, isComing, isDoneToday, isDoneYesterday, isDueToday, isOverdue, Filter } from './todo-util';
 import { emptyQuery, isEmptyQuery, matchesQuery } from './task-query';
+import { BankFileType, accountIsAtBank } from './bank-import';
 import { duplicateRowKeys, repeatedRowKeys } from './import-dup';
 import { buildImportSuggester } from './import-suggest';
 import { CLAUDE_BATCH, ClaudeText, textsForClaude } from './import-claude';
@@ -290,6 +291,17 @@ export class TaskStore {
   // batch default main for imported tasks; last choice remembered across sessions (validated on load)
   readonly importMainId = signal<string | null>(readStoredImportMain());
   readonly importRows = signal<ImportRow[] | null>(null);
+  /** The bank whose file is being imported; null for text typed or pasted by hand. */
+  readonly importBank = signal<BankFileType | null>(null);
+  /** The accounts this import may go to: with a bank's file loaded, only that bank's (by name). */
+  readonly importAccountChoices = computed(() => {
+    const bank = this.importBank();
+    return bank ? this.bankAccounts().filter((a) => accountIsAtBank(a.name, bank)) : this.bankAccounts();
+  });
+  // The file decides the account until nothing of it is left, neither its text nor its preview.
+  private readonly releaseImportBank = effect(() => {
+    if (!this.importText().trim() && this.importRows() === null) this.importBank.set(null);
+  });
   /** What the open preview was parsed from, so Parse can tell whether it would change anything. */
   private readonly parsedFrom = signal<{ text: string; skip: boolean } | null>(null);
   /**
@@ -477,7 +489,13 @@ export class TaskStore {
     this.bankAccounts.set(await firstValueFrom(this.api.getBankAccounts()));
     // Keep the remembered import account if it still exists. A transaction must have an account:
     // with only one, the import starts with it chosen.
-    if (!this.bankAccounts().some((a) => a.id === this.importAccountId())) this.setImportAccount(this.defaultAccountId());
+    this.keepValidImportAccount();
+  }
+  /** Drop an import account that can't be used (any more); when only one can, choose it. */
+  private keepValidImportAccount(): void {
+    const choices = this.importAccountChoices();
+    if (choices.some((a) => a.id === this.importAccountId())) return;
+    this.setImportAccount(choices.length === 1 ? choices[0].id : null);
   }
   /** The account a new transaction starts with: the only one there is, else none (the user picks). */
   private defaultAccountId(): string | null {
@@ -1296,7 +1314,20 @@ export class TaskStore {
   }
 
   // ---- import ----
-  loadSampleImport(): void { this.importText.set(SAMPLE_IMPORT); this.importRows.set(null); this.importSelected.set(new Set()); }
+  /**
+   * A bank's file is about to be loaded: from here on only that bank's accounts can be used.
+   * False when another bank's file is already loaded, since one import goes to one account.
+   */
+  startBankFile(bank: BankFileType): boolean {
+    const current = this.importBank();
+    if (current && current !== bank) return false;
+    this.importBank.set(bank);
+    this.keepValidImportAccount();
+    // No account for this bank yet: suggest a name that will match it.
+    if (!this.importAccountChoices().length && !this.newBankAccount().trim()) this.newBankAccount.set(bank);
+    return true;
+  }
+  loadSampleImport(): void { this.importBank.set(null); this.importText.set(SAMPLE_IMPORT); this.importRows.set(null); this.importSelected.set(new Set()); }
   clearImport(): void { this.importText.set(''); this.importRows.set(null); this.importSelected.set(new Set()); }
   /** Drop the whole parsed preview but keep the pasted text, so it can simply be parsed again. */
   clearImportPreview(): void { this.importRows.set(null); this.importSelected.set(new Set()); }
@@ -1451,6 +1482,8 @@ export class TaskStore {
     if (!rows.length) return false;
     const bankAccountId = this.importAccountId();
     if (!bankAccountId) return false; // required: the view keeps Import disabled until one is chosen
+    const bank = this.importBank();
+    if (bank && !this.importAccountChoices().some((a) => a.id === bankAccountId)) return false; // another bank's
     const fallback = this.importMainId() ?? this.firstMainId();
     const body: ImportCommitRow[] = rows.map((r) => ({
       title: r.title, date: r.date, amount: r.amount,
@@ -1463,6 +1496,8 @@ export class TaskStore {
     this.notify(this.t(rows.length === 1 ? 'import.doneOne' : 'import.done', { count: rows.length }), async () => {
       await firstValueFrom(this.api.bulkDeleteTodos(created.map((t) => t.id)));
       this.importText.set(prevText);
+      this.importBank.set(bank);
+      this.keepValidImportAccount();
       this.importRows.set(all);
       this.importSelected.set(sel);
       await Promise.all([this.refreshTodos(), this.refreshBankAccounts()]);
@@ -1488,6 +1523,7 @@ export class TaskStore {
   // ---- bank accounts ----
   /** Set the account imported tasks belong to and remember it across sessions. */
   setImportAccount(id: string | null): void {
+    if (id && this.importBank() && !this.importAccountChoices().some((a) => a.id === id)) return; // another bank's
     this.importAccountId.set(id);
     writeStoredImportAccount(id);
   }

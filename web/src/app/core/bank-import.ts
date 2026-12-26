@@ -9,6 +9,11 @@
 
 export type BankFileType = 'SEB' | 'OKQ8';
 
+/** Does an account's name say it belongs to this bank? "SEB Main" does for SEB; "Sebastian" doesn't. */
+export function accountIsAtBank(accountName: string, bank: BankFileType): boolean {
+  return accountName.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(bank.toLowerCase());
+}
+
 /** Everything that differs between the banks: how to spot, decode and read a file. */
 interface BankFileFormat {
   type: BankFileType;

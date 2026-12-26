@@ -8,7 +8,7 @@ import { ImportVoiceController } from './import-voice.controller';
 import { BankAccount, ImportRow } from '../../models';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
-import { decodeBankFile, detectBankFileType, parseBankFile } from '../../core/bank-import';
+import { BankFileType, decodeBankFile, detectBankFileType, parseBankFile } from '../../core/bank-import';
 import { isPdf, isSebPdfText, parseSebPdfLines, pdfTextLines } from '../../core/bank-pdf';
 import { textsForClaude } from '../../core/import-claude';
 import { importGap, rowsCoverage } from '../../core/import-coverage';
@@ -49,9 +49,10 @@ type DupFilter = 'any' | 'only' | 'none';
             <span class="acct-label">{{ store.t('import.bankAccount') }}</span>
             <div class="acct-row">
               <select class="input acct-select" [class.missing]="!store.importAccountId()" [value]="store.importAccountId() ?? ''"
+                      [disabled]="store.importBank() !== null && store.importAccountChoices().length < 2"
                       (change)="store.setImportAccount(selectAccount($event))">
                 <option value="" disabled>{{ store.t('import.chooseAccount') }}</option>
-                @for (a of store.bankAccounts(); track a.id) {
+                @for (a of store.importAccountChoices(); track a.id) {
                   <option [value]="a.id" [selected]="a.id === store.importAccountId()">{{ a.name }}</option>
                 }
               </select>
@@ -63,6 +64,13 @@ type DupFilter = 'any' | 'only' | 'none';
                         (click)="store.removeBankAccount(a.id)">{{ store.t('import.delete') }}</button>
               }
             </div>
+            @if (store.importBank(); as bank) {
+              @switch (store.importAccountChoices().length) {
+                @case (0) { <span class="file-error acct-bank" role="alert">{{ store.t('import.bankNoAccount', { bank }) }}</span> }
+                @case (1) { <span class="acct-hint acct-bank">{{ store.t('import.bankLocked', { bank }) }}</span> }
+                @default { <span class="acct-hint acct-bank">{{ store.t('import.bankChoose', { bank }) }}</span> }
+              }
+            }
             <div class="acct-add">
               <input class="input acct-new" type="text" [placeholder]="store.t('import.addAccountPlaceholder')"
                      [value]="store.newBankAccount()" (input)="store.newBankAccount.set(value($event))"
@@ -312,6 +320,7 @@ type DupFilter = 'any' | 'only' | 'none';
     .acct-hint { display: block; font-size: 11px; color: var(--muted-strong); margin-top: 6px; }
     .tag-main { background: color-mix(in srgb, var(--color-accent) 14%, transparent); color: var(--color-accent); }
     .acct-row { display: flex; align-items: center; gap: 8px; }
+    .acct-bank { display: block; margin: 6px 0; }
     .acct-select { max-width: 280px; }
     .acct-del { padding: 6px 12px; font-size: 12px; color: var(--muted); }
     .acct-del:not(:disabled):hover { color: var(--color-danger); }
@@ -600,7 +609,7 @@ export class ImportViewComponent {
   private readonly previewEl = viewChild<ElementRef<HTMLElement>>('preview');
   // Clearing the text box (Clear, or everything imported) drops the messages about it.
   private readonly clearInfo = effect(() => {
-    if (!this.store.importText().trim()) { this.fileInfo.set(null); this.parseInfo.set(null); this.gapInfo.set(null); }
+    if (!this.store.importText().trim()) { this.fileError.set(null); this.fileInfo.set(null); this.parseInfo.set(null); this.gapInfo.set(null); }
   });
 
   /** Parse, say what came of it, and bring the preview rows into view (they sit below on a phone). */
@@ -655,10 +664,7 @@ export class ImportViewComponent {
       const rows = parseBankFile(type, decodeBankFile(type, bytes));
       if (rows.length === 0) {
         this.fileError.set(this.store.t('import.fileNoRows', { name: file.name }));
-      } else {
-        this.store.appendImportRows(rows);
-        this.fileRead(file.name, rows.length);
-      }
+      } else this.addFileRows(type, file.name, rows);
     } catch {
       this.fileError.set(this.store.t('import.fileReadError', { name: file.name }));
     } finally {
@@ -675,10 +681,17 @@ export class ImportViewComponent {
     }
     const rows = parseSebPdfLines(lines);
     if (rows.length === 0) this.fileError.set(this.store.t('import.fileNoRows', { name }));
-    else {
-      this.store.appendImportRows(rows);
-      this.fileRead(name, rows.length);
+    else this.addFileRows('SEB', name, rows);
+  }
+
+  /** Puts a bank file's rows in the text box; the bank decides which account they can go to. */
+  private addFileRows(bank: BankFileType, name: string, rows: string[]): void {
+    if (!this.store.startBankFile(bank)) {
+      this.fileError.set(this.store.t('import.fileOtherBank', { name, bank, current: this.store.importBank()! }));
+      return;
     }
+    this.store.appendImportRows(rows);
+    this.fileRead(name, rows.length);
   }
 
   selectValueStr(e: Event): string { return (e.target as HTMLSelectElement).value; }
