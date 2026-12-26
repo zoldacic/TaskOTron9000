@@ -674,6 +674,7 @@ export const sv: Record<TranslationKey, string> = {
   'report.bySub': 'Underkategorier',
   'report.all': 'Alla',
   'report.none': 'Inga',
+  'report.toggleMain': 'Välj eller rensa alla underkategorier i {name}',
   'report.other': 'Övrigt',
   'report.uncategorized': 'Okategoriserad',
   'report.moneyIn': 'Pengar in',

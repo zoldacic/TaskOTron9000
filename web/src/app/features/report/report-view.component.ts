@@ -65,7 +65,12 @@ import { DateInputComponent } from '../../shared/date-input.component';
         } @else {
           @for (m of store.mains(); track m.id) {
             <div class="sel-row">
-              <span class="sel-label">{{ m.name }}</span>
+              <label class="sel-label sel-main" [title]="store.t('report.toggleMain', { name: m.name })">
+                <input type="checkbox" [disabled]="!store.subsOf(m.id).length"
+                       [checked]="store.repMainState(m.id) === 'all'" [indeterminate]="store.repMainState(m.id) === 'some'"
+                       (change)="store.repToggleMain(m.id)" />
+                <span>{{ m.name }}</span>
+              </label>
               <div class="chips">
                 @for (s of store.subsOf(m.id); track s.id) {
                   <button class="chip" [class.on]="isSel(s.id)" (click)="store.repToggle(s.id)">{{ s.name }}</button>
@@ -261,7 +266,10 @@ import { DateInputComponent } from '../../shared/date-input.component';
     .sel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
     .sel-actions { display: flex; gap: 4px; }
     .sel-row { display: flex; align-items: flex-start; gap: 12px; padding: 6px 0; }
-    .sel-label { width: 84px; flex: none; font-weight: 700; font-size: 13px; padding-top: 5px; }
+    .sel-label { width: 120px; flex: none; font-weight: 700; font-size: 13px; padding-top: 5px; }
+    .sel-main { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+    .sel-main input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--color-accent); cursor: inherit; }
+    .sel-main span { min-width: 0; overflow-wrap: anywhere; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; background: var(--color-divider); margin: 8px 24px; }
     .stat { background: var(--color-bg); padding: 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -355,6 +363,8 @@ import { DateInputComponent } from '../../shared/date-input.component';
       /* Sub-mode rows put the category label above its chips instead of beside them. */
       .sel-row { flex-direction: column; gap: 6px; }
       .sel-label { width: auto; padding-top: 0; }
+      .sel-main { align-items: center; padding: 6px 12px 6px 0; }
+      .sel-main input { width: 20px; height: 20px; }
       .cat-name { width: 84px; }
       .cat-net { width: 72px; }
       /* Tighter Y-axis gutter so the plot keeps most of the narrow width. */

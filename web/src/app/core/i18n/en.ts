@@ -674,6 +674,7 @@ export const en = {
   'report.bySub': 'Sub-categories',
   'report.all': 'All',
   'report.none': 'None',
+  'report.toggleMain': 'Select or clear every sub-category in {name}',
   'report.other': 'Other',
   'report.uncategorized': 'Uncategorized',
   'report.moneyIn': 'Money in',

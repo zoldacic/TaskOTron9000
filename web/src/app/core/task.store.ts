@@ -2068,6 +2068,21 @@ export class TaskStore {
     this.repSel.set(cur);
     void this.loadReport();
   }
+  /** How many of a main's subs the sub-category report includes: all, some or none of them. */
+  repMainState(mainId: string): 'all' | 'some' | 'none' {
+    const sel = this.repSel();
+    const subs = this.subsOf(mainId);
+    const n = sel === null ? subs.length : subs.filter((s) => sel.includes(s.id)).length;
+    return n === 0 ? 'none' : n === subs.length ? 'all' : 'some';
+  }
+  /** Select every sub of a main, or clear them when all are already selected. */
+  repToggleMain(mainId: string): void {
+    const ids = this.subsOf(mainId).map((s) => s.id);
+    if (!ids.length) return;
+    const rest = (this.repSel() ?? this.repUniverse()).filter((id) => !ids.includes(id));
+    this.repSel.set(this.repMainState(mainId) === 'all' ? rest : [...rest, ...ids]);
+    void this.loadReport();
+  }
   /** Switch selection grain; resets to "all" since ids live in different namespaces. */
   setRepMode(mode: 'main' | 'sub'): void {
     if (this.repMode() === mode) return;
