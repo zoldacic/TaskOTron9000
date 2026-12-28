@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { TaskStore } from '../core/task.store';
 import { DateInputComponent } from '../shared/date-input.component';
 import { I18nService } from '../core/i18n/i18n.service';
-import { BudgetLine, budgetMonthOf, lineAmount, round2 } from '../core/budget-util';
+import { BUDGET_MAX_MONTHS, BudgetLine, budgetMonthOf, lineAmount, round2 } from '../core/budget-util';
 import { fmtDay, fmtMonth, startOfToday, toISO } from '../core/date-util';
 import { fmtWhole } from '../core/money-util';
 
@@ -29,16 +29,20 @@ import { fmtWhole } from '../core/money-util';
               <span class="kicker">{{ store.t('dialog.budget.from') }}</span>
               <app-date-input [value]="d.from" (valueChange)="patch({ from: $event ?? '' })" />
             </label>
-            <label class="field">
-              <span class="kicker">{{ store.t('dialog.budget.to') }}</span>
-              <app-date-input [value]="d.to" (valueChange)="patch({ to: $event ?? '' })" />
-            </label>
+            <div class="field">
+              <span class="kicker">{{ store.t('dialog.budget.length') }}</span>
+              <div class="stepper">
+                <button type="button" class="btn btn-secondary step" [disabled]="d.length <= 1"
+                        [attr.aria-label]="store.t('dialog.budget.fewerMonths')" (click)="patch({ length: d.length - 1 })">−</button>
+                <span class="len" aria-live="polite">{{ store.t(d.length === 1 ? 'dialog.budget.oneMonth' : 'dialog.budget.manyMonths', { count: d.length }) }}</span>
+                <button type="button" class="btn btn-secondary step" [disabled]="d.length >= maxMonths"
+                        [attr.aria-label]="store.t('dialog.budget.moreMonths')" (click)="patch({ length: d.length + 1 })">+</button>
+              </div>
+            </div>
           </div>
+          @if (d.to) { <p class="until">{{ store.t('dialog.budget.until', { from: d.from, to: d.to }) }}</p> }
           <p class="hint">{{ store.t('dialog.budget.rangeHint') }}</p>
 
-          @if (d.from && d.to && d.from > d.to) {
-            <p class="err">{{ store.t('dialog.budget.rangeError') }}</p>
-          }
           <div class="field mt">
             <span class="kicker">{{ store.t('dialog.budget.months') }}</span>
             @if (store.budgetMonths().length) {
@@ -144,6 +148,10 @@ import { fmtWhole } from '../core/money-util';
     .mt { margin-top: var(--space-4); }
     .range { display: flex; gap: 12px; }
     .range .field { flex: 1; min-width: 0; }
+    .stepper { display: flex; align-items: center; gap: 10px; }
+    .step { flex: none; width: 44px; min-height: 42px; padding: 0; justify-content: center; font-size: 18px; }
+    .len { min-width: 92px; text-align: center; font-size: 14px; font-weight: 700; }
+    .until { margin: 10px 0 0; font-family: var(--font-mono); font-size: 13px; }
     .date { font-family: var(--font-mono); min-width: 0; }
     /* Native date inputs won't shrink below their picker width, so stack them on phones. */
     @media (max-width: 640px) {
@@ -163,6 +171,7 @@ export class BudgetDialogComponent {
   fmt = fmtWhole;
   round = round2;
   amount = lineAmount;
+  maxMonths = BUDGET_MAX_MONTHS;
 
   /** Spending first, then income, each with the total of its ticked lines. */
   readonly sections = computed(() => {

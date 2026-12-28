@@ -92,6 +92,16 @@ public class BudgetBaselineTests : IDisposable
     public void Scales_to_the_length_of_the_period(string from, string to, double months) =>
         Assert.Equal((decimal)months, BudgetBaseline.MonthsIn(DateOnly.Parse(from), DateOnly.Parse(to)), 5);
 
+    [Theory]
+    [InlineData("2026-12-03", "2027-01-02", true)]
+    [InlineData("2026-12-03", "2027-03-02", true)]
+    [InlineData("2027-01-31", "2027-02-27", true)]
+    [InlineData("2026-12-03", "2027-01-03", false)]
+    [InlineData("2026-12-03", "2026-12-31", false)]
+    [InlineData("2026-12-03", "2026-12-02", false)]
+    public void A_budget_covers_whole_months(string from, string to, bool whole) =>
+        Assert.Equal(whole, BudgetMonth.IsWhole(DateOnly.Parse(from), DateOnly.Parse(to)));
+
     [Fact]
     public void Months_start_on_the_same_day_as_the_period()
     {

@@ -19,7 +19,7 @@ import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
 import {
-  BUDGET_START_DAY, BudgetLine, budgetMonthOf, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
+  BUDGET_START_DAY, BudgetLine, budgetEnd, budgetLength, budgetMonthOf, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
 } from './budget-util';
 import { toISO, addDays, startOfToday, diffDays, pastDayLabel } from './date-util';
 import { parseVoiceCommand } from './voice-command';
@@ -99,7 +99,8 @@ export interface BudgetDraft {
   id: string | null;
   name: string;
   from: string; // ISO yyyy-MM-dd
-  to: string;
+  length: number; // whole months from `from`
+  to: string; // follows from the two above
   months: string[]; // earlier months to measure against, yyyy-MM
   /** Suggested lines to fill the budget with; null when it already has items. */
   lines: BudgetLine[] | null;
@@ -685,12 +686,12 @@ export class TaskStore {
   openNewBudget(): void {
     // The budget month we are in, see BUDGET_START_DAY.
     const [y, m] = budgetMonthOf(toISO(startOfToday()), BUDGET_START_DAY).split('-').map(Number);
+    const from = toISO(new Date(y, m - 1, BUDGET_START_DAY));
     this.budgetError.set(null);
     this.budgetDialog.set({
       id: null,
       name: '',
-      from: toISO(new Date(y, m - 1, BUDGET_START_DAY)),
-      to: toISO(new Date(y, m, BUDGET_START_DAY - 1)),
+      from, length: 1, to: budgetEnd(from, 1),
       months: [],
       lines: [],
     });
@@ -721,7 +722,7 @@ export class TaskStore {
     const d = this.budgetDialog();
     this.budgetSuggesting.set(false);
     if (!d?.lines) return;
-    if (!d.months.length || !d.from || !d.to || d.from > d.to) {
+    if (!d.months.length || !d.from) {
       this.budgetDialog.set({ ...d, lines: [] });
       return;
     }
@@ -745,21 +746,23 @@ export class TaskStore {
     if (!b) return;
     this.budgetError.set(null);
     const empty = ('items' in b ? b.items.length : b.itemCount) === 0;
+    const length = budgetLength(b.from, b.to);
     this.budgetDialog.set({
-      id: b.id, name: b.name, from: b.from, to: b.to, months: [...b.baselineMonths], lines: empty ? [] : null,
+      id: b.id, name: b.name, from: b.from, length, to: budgetEnd(b.from, length), months: [...b.baselineMonths], lines: empty ? [] : null,
     });
     void this.suggestBudget();
   }
-  updateBudgetDialog(patch: Partial<BudgetDraft>): void {
+  updateBudgetDialog(patch: Partial<Omit<BudgetDraft, 'to'>>): void {
     const d = this.budgetDialog();
     if (!d) return;
-    this.budgetDialog.set({ ...d, ...patch });
-    if (patch.months || patch.from !== undefined || patch.to !== undefined) void this.suggestBudget();
+    const next = { ...d, ...patch };
+    this.budgetDialog.set({ ...next, to: budgetEnd(next.from, next.length) });
+    if (patch.months || patch.from !== undefined || patch.length !== undefined) void this.suggestBudget();
   }
-  /** True while the draft can't be saved — blank name, missing or inverted range, or bad lines. */
+  /** True while the draft can't be saved — blank name, no start date, or bad lines. */
   budgetDraftInvalid(): boolean {
     const d = this.budgetDialog();
-    return !d || !d.name.trim() || !d.from || !d.to || d.from > d.to || this.budgetSuggesting()
+    return !d || !d.name.trim() || !d.from || this.budgetSuggesting()
       || !!d.lines?.some((l) => l.on && lineAmount(l) === null);
   }
   /** Returns the saved budget's id, so a fresh one can be opened straight away. */

@@ -40,6 +40,9 @@ public static class BudgetMonth
         }
     }
 
+    /// <summary>True when the period is one or more whole budget months.</summary>
+    public static bool IsWhole(DateOnly from, DateOnly to) => from <= to && Of(from, to).Last().Last == to;
+
     /// <summary>Where in its budget month a date is, comparable between months of different length:
     /// the day, plus 100 once past the turn of the calendar month. The last of a calendar month counts as the 31st.</summary>
     public static int Position(DateOnly d, int startDay)

@@ -210,6 +210,7 @@ public static class BudgetEndpoints
         var t = Mapping.ParseDate(dto.To);
         if (f is null || t is null) return "A from and to date are required.";
         if (f > t) return "The from date must not be after the to date.";
+        if (!BudgetMonth.IsWhole(f.Value, t.Value)) return "A budget must cover one or more whole months from its start date.";
         if (BudgetBaseline.ParseMonths(dto.BaselineMonths) is null) return "Months must be yyyy-MM.";
         from = f.Value;
         to = t.Value;

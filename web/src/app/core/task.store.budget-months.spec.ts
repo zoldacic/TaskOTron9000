@@ -3,7 +3,7 @@ import { of, Subject } from 'rxjs';
 import { TaskStore } from './task.store';
 import { ApiService } from './api.service';
 import { BudgetBaseline, BudgetWrite, Todo } from '../models';
-import { budgetMonthOf, moneyMonths, roundForPlan } from './budget-util';
+import { budgetEnd, budgetLength, budgetMonthOf, moneyMonths, roundForPlan } from './budget-util';
 
 const todo = (due: string | null, amount: number | null) => ({ due, amount }) as Todo;
 
@@ -56,6 +56,20 @@ describe('TaskStore budget from earlier months', () => {
     expect(store.budgetMonths().map((m) => m.month)).toEqual(['2026-06', '2026-05']);
     store.updateBudgetDialog({ from: '2026-12-01' });
     expect(store.budgetMonths().map((m) => m.month)).toEqual(['2026-06']);
+  });
+
+  it('covers whole months from the start date', () => {
+    expect([budgetEnd('2026-12-03', 1), budgetEnd('2026-12-03', 3), budgetEnd('2027-01-31', 1), budgetEnd('2027-01-31', 2), budgetEnd('2027-01-01', 1), budgetEnd('', 1)])
+      .toEqual(['2027-01-02', '2027-03-02', '2027-02-27', '2027-03-30', '2027-01-31', '']);
+    expect([budgetLength('2026-12-03', '2027-01-02'), budgetLength('2026-12-03', '2027-01-03'), budgetLength('2026-01-01', '2026-12-31'), budgetLength('2026-12-03', '2026-12-10')])
+      .toEqual([1, 1, 12, 1]);
+    store.openNewBudget();
+    store.updateBudgetDialog({ from: '2026-12-05', length: 2 });
+    expect(store.budgetDialog()!.to).toBe('2027-02-04');
+    store.updateBudgetDialog({ from: '2027-01-03' });
+    expect(store.budgetDialog()!.to).toBe('2027-03-02');
+    store.updateBudgetDialog({ name: 'x', from: '' });
+    expect(store.budgetDraftInvalid()).toBe(true);
   });
 
   it('rounds suggestions to amounts someone would plan', () => {

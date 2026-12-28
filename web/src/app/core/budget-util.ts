@@ -36,6 +36,25 @@ export function budgetMonthOf(iso: string, startDay: number): string {
   return d >= start ? iso.slice(0, 7) : toISO(new Date(y, m - 2, 1)).slice(0, 7);
 }
 
+/** The longest budget the dialog offers, in months. */
+export const BUDGET_MAX_MONTHS = 36;
+
+/** Last day of a budget of this many months from its start; '' without a start. Mirrors the server's BudgetMonth. */
+export function budgetEnd(from: string, length: number): string {
+  if (!from) return '';
+  const [y, m, d] = from.split('-').map(Number);
+  const days = new Date(y, m - 1 + length + 1, 0).getDate();
+  return toISO(new Date(y, m - 1 + length, Math.min(d, days) - 1));
+}
+
+/** The number of months closest to a period; older budgets could end on any day. */
+export function budgetLength(from: string, to: string): number {
+  const off = (n: number) => Math.abs(Date.parse(budgetEnd(from, n)) - Date.parse(to));
+  let n = 1;
+  while (n < BUDGET_MAX_MONTHS && off(n + 1) < off(n)) n++;
+  return n;
+}
+
 /** Budget months up to and including today's that have money in them, newest first. */
 export function moneyMonths(todos: readonly Todo[], today: string, startDay: number): { month: string; count: number }[] {
   const thisMonth = budgetMonthOf(today, startDay);
