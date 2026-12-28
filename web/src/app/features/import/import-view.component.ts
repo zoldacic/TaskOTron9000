@@ -9,7 +9,7 @@ import { BankAccount, ImportRow } from '../../models';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
 import { BankFileType, decodeBankFile, detectBankFileType, parseBankFile } from '../../core/bank-import';
-import { isPdf, isSebPdfText, parseSebPdfLines, pdfTextLines } from '../../core/bank-pdf';
+import { isOkq8PdfText, isPdf, isSebPdfText, parseOkq8PdfLines, parseSebPdfLines, pdfTextLines } from '../../core/bank-pdf';
 import { textsForClaude } from '../../core/import-claude';
 import { importGap, rowsCoverage } from '../../core/import-coverage';
 import { ImportGroupsComponent } from './import-groups.component';
@@ -672,16 +672,18 @@ export class ImportViewComponent {
     }
   }
 
-  /** SEB's PDF statement; any other PDF (or a scanned one, with no text) is refused. */
+  /** SEB's PDF statement or OKQ8's PDF invoice; any other PDF (or a scanned one, with no text) is refused. */
   private async onPdf(name: string, bytes: ArrayBuffer): Promise<void> {
     const lines = await pdfTextLines(bytes);
-    if (!isSebPdfText(lines)) {
+    const bank: BankFileType | null = isSebPdfText(lines) ? 'SEB' : isOkq8PdfText(lines) ? 'OKQ8' : null;
+    if (bank === null) {
       this.fileError.set(this.store.t('import.filePdfUnknown', { name }));
       return;
     }
-    const rows = parseSebPdfLines(lines);
-    if (rows.length === 0) this.fileError.set(this.store.t('import.fileNoRows', { name }));
-    else this.addFileRows('SEB', name, rows);
+    const rows = bank === 'SEB' ? parseSebPdfLines(lines) : parseOkq8PdfLines(lines);
+    if (rows === null) this.fileError.set(this.store.t('import.filePdfMismatch', { name }));
+    else if (rows.length === 0) this.fileError.set(this.store.t('import.fileNoRows', { name }));
+    else this.addFileRows(bank, name, rows);
   }
 
   /** Puts a bank file's rows in the text box; the bank decides which account they can go to. */

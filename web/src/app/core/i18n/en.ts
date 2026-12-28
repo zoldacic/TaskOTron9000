@@ -511,7 +511,7 @@ export const en = {
   'import.parseHintAgain': 'The text changed: parsing again rebuilds the preview from all the text, and changes made in the preview are lost.',
   'import.loadSample': 'Load sample',
   'import.clear': 'Clear',
-  'import.help': 'Dates and amounts are auto-detected (currency symbols, +/- signs and thousands separators are handled). Importing a file appends its rows to the box below; the bank is recognised from the file itself (SEB CSV or PDF statement, OKQ8 CSV). The selected bank account is attached to every imported task; a bank’s file can only go to an account with that bank in its name. An account can only be deleted while no saved task uses it.',
+  'import.help': 'Dates and amounts are auto-detected (currency symbols, +/- signs and thousands separators are handled). Importing a file appends its rows to the box below; the bank is recognised from the file itself (SEB CSV or PDF statement, OKQ8 CSV or PDF invoice). The selected bank account is attached to every imported task; a bank’s file can only go to an account with that bank in its name. An account can only be deleted while no saved task uses it.',
   'import.preview': 'Preview',
   'import.filterTitle': 'Filter by title…',
   'import.filterNoMatch': 'No rows match “{query}”.',
@@ -574,7 +574,8 @@ export const en = {
   'import.amountNone': 'no amount',
   'import.fileNoRows': 'No rows found in “{name}”.',
   'import.fileReadError': 'Couldn’t read “{name}”.',
-  'import.filePdfUnknown': '“{name}” isn’t an SEB statement PDF. PDF import reads SEB’s “Utskrift från internetbanken”; for other banks, use their CSV export.',
+  'import.filePdfUnknown': '“{name}” isn’t a PDF this import can read. It reads SEB’s “Utskrift från internetbanken” and OKQ8’s invoice; for other banks, use their CSV export.',
+  'import.filePdfMismatch': 'The rows read from “{name}” don’t add up to the balances on the invoice, so nothing was loaded.',
   'import.fileUnknownFormat': '“{name}” doesn’t look like a supported bank export.',
   // ---- import: voice control of the preview ----
   'import.voice.start': 'Voice',

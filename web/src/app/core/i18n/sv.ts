@@ -511,7 +511,7 @@ export const sv: Record<TranslationKey, string> = {
   'import.parseRows': 'Tolka rader',
   'import.loadSample': 'Ladda exempel',
   'import.clear': 'Rensa',
-  'import.help': 'Datum och belopp identifieras automatiskt (valutasymboler, +/- tecken och tusentalsavgränsare hanteras). Att importera en fil lägger till dess rader i rutan nedan; banken känns igen från själva filen (SEB:s CSV eller kontoutdrag som PDF, OKQ8:s CSV). Det valda bankkontot kopplas till varje importerad uppgift; en banks fil kan bara läggas på ett konto med bankens namn i sitt namn. Ett konto kan bara tas bort när ingen sparad uppgift använder det.',
+  'import.help': 'Datum och belopp identifieras automatiskt (valutasymboler, +/- tecken och tusentalsavgränsare hanteras). Att importera en fil lägger till dess rader i rutan nedan; banken känns igen från själva filen (SEB:s CSV eller kontoutdrag som PDF, OKQ8:s CSV eller PDF-faktura). Det valda bankkontot kopplas till varje importerad uppgift; en banks fil kan bara läggas på ett konto med bankens namn i sitt namn. Ett konto kan bara tas bort när ingen sparad uppgift använder det.',
   'import.preview': 'Förhandsvisning',
   'import.filterTitle': 'Filtrera på titel…',
   'import.filterNoMatch': 'Inga rader matchar ”{query}”.',
@@ -574,7 +574,8 @@ export const sv: Record<TranslationKey, string> = {
   'import.amountNone': 'inget belopp',
   'import.fileNoRows': 'Inga rader hittades i ”{name}”.',
   'import.fileReadError': 'Kunde inte läsa ”{name}”.',
-  'import.filePdfUnknown': '”{name}” är inte en kontoutdrags-PDF från SEB. PDF-importen läser SEB:s ”Utskrift från internetbanken”; för andra banker, använd deras CSV-export.',
+  'import.filePdfUnknown': '”{name}” är inte en PDF som importen kan läsa. Den läser SEB:s ”Utskrift från internetbanken” och OKQ8:s faktura; för andra banker, använd deras CSV-export.',
+  'import.filePdfMismatch': 'Raderna i ”{name}” stämmer inte med saldona på fakturan, så inget lästes in.',
   'import.fileUnknownFormat': '”{name}” ser inte ut som en bankfil som stöds.',
   // ---- import: röststyrning av förhandsvisningen ----
   'import.voice.start': 'Röst',
