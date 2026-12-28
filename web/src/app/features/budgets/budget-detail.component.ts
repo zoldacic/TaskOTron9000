@@ -316,6 +316,7 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
     if (r.planned > 0 || (r.planned === 0 && r.actual > 0)) {
       return this.store.t(diff < 0 ? 'budget.incomeBelow' : 'budget.incomeAbove');
     }
+    if (r.paceDiff !== null) return this.store.t(diff < 0 ? 'budget.overPace' : 'budget.underPace');
     return this.store.t(diff < 0 ? 'budget.over' : 'budget.under');
   }
 
