@@ -87,3 +87,14 @@ describe('bank-import', () => {
     expect(decodeBankFile('SEB', utf8('﻿' + csv))).toContain('Bokföringsdatum');
   });
 });
+
+describe('OKQ8 reserved purchases', () => {
+  it('are skipped until they are charged', () => {
+    const csv = [
+      '2026-12-27;Köp (Reserverat);Hotel, Amsterdam;;0,00;SEK;0,00;SEK;-',
+      '2026-12-27;Köp (Reserverat);Butik, Storstad;;-120,00;SEK;-120,00;SEK;-',
+      '2026-12-26;Köp;Butik, Storstad;;-80,00;SEK;-80,00;SEK;-',
+    ].join('\n');
+    expect(parseOkq8Csv(csv)).toEqual(['2026-12-26\tButik\t-80.00']);
+  });
+});

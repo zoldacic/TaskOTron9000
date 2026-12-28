@@ -85,6 +85,8 @@ function okq8Date(col: string): string | null {
  *    "-". We keep only digits and separators and re-sign the value ourselves;
  *  - descriptions carry a ", <city>" suffix, dropped so the same merchant always
  *    yields the same title (title defaults and duplicate detection match on it);
+ *  - purchases not charged yet have the type "Köp (Reserverat)" and are skipped: the final one
+ *    can get another date or amount, and would then come in a second time;
  *  - the file ends with an empty row and an "Utgående saldo" footer, both of
  *    which have a full set of columns and so are skipped on the date instead.
  */
@@ -101,6 +103,7 @@ export function parseOkq8Csv(text: string): string[] {
 
     const date = okq8Date(cols[0].trim());
     if (!date) continue; // header, blank row or the balance footer
+    if (/reserverat/i.test(cols[1])) continue; // not charged yet
 
     const title = cols[2].split(',')[0].trim(); // "Merchant, City" -> "Merchant"
     if (!title) continue;
