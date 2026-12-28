@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, computed } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtWhole } from '../../core/money-util';
+import { groupByMain } from '../../core/budget-util';
 import { fmtMonth } from '../../core/date-util';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { BudgetCompareRow, BudgetItem } from '../../models';
@@ -114,9 +115,14 @@ import { UNCATEGORIZED } from '../../core/report-drill';
         <section class="block">
           <div class="block-head">
             <div class="kicker">{{ store.t('budget.col.item') }}</div>
-            <button class="btn btn-secondary add" (click)="store.openNewBudgetItem()">
-              <app-icon name="plus" [size]="14" /> {{ store.t('budget.addItem') }}
-            </button>
+            <div class="item-acts">
+              @if (b.items.length && b.baselineMonths.length) {
+                <button class="btn btn-secondary add" (click)="store.openRecalc()">{{ store.t('budget.recalc') }}</button>
+              }
+              <button class="btn btn-secondary add" (click)="store.openNewBudgetItem()">
+                <app-icon name="plus" [size]="14" /> {{ store.t('budget.addItem') }}
+              </button>
+            </div>
           </div>
 
           @if (b.items.length === 0) {
@@ -137,7 +143,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (i of b.items; track i.id) {
+                  @for (i of items(); track i.id) {
                     <tr>
                       <td>
                         <span class="item-title">{{ i.title }}</span>
@@ -182,6 +188,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
     </div>
   `,
   styles: [`
+    .item-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     .view { height: 100%; overflow-y: auto; padding-bottom: 32px; }
     .back {
       display: inline-flex; align-items: center; gap: 6px; margin: 16px 24px 0;
@@ -269,6 +276,11 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
     if (id) void this.store.openBudget(id);
   }
   ngOnDestroy(): void { this.store.closeBudget(); }
+
+  /** The items in category order, as everywhere else. */
+  readonly items = computed(() => groupByMain(
+    this.store.budgetItems().map((item) => ({ item, mainId: item.mainId, subId: item.catIds[0] ?? null })),
+    this.store.mains(), this.store.subs()).flatMap((g) => g.lines.map((l) => l.item)));
 
   fmt(n: number): string { return fmtWhole(n); }
 

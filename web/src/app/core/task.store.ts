@@ -19,7 +19,7 @@ import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
 import {
-  BUDGET_START_DAY, BudgetLine, budgetEnd, budgetLength, budgetMonthOf, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
+  BUDGET_START_DAY, BudgetLine, RecalcRow, recalcItems, budgetEnd, budgetLength, budgetMonthOf, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
 } from './budget-util';
 import { toISO, addDays, startOfToday, diffDays, pastDayLabel } from './date-util';
 import { parseVoiceCommand } from './voice-command';
@@ -256,6 +256,9 @@ export class TaskStore {
   readonly budgetDialog = signal<BudgetDraft | null>(null);
   readonly budgetItemDialog = signal<BudgetItemDraft | null>(null);
   readonly budgetError = signal<string | null>(null);
+  readonly budgetMainsOpen = signal<ReadonlySet<string>>(new Set()); // categories unfolded in the budget dialog; '' = none
+  /** New amounts for the open budget, to approve; rows are null while they are worked out. */
+  readonly budgetRecalc = signal<{ rows: RecalcRow[] | null; kept: number; saving: boolean } | null>(null);
   readonly budgetSuggesting = signal(false); // the chosen months are being worked out
   readonly budgetSuggestMonths = signal(1); // how many months the period in the dialog covers
   private budgetSuggestRun = 0;
@@ -663,6 +666,7 @@ export class TaskStore {
   closeBudget(): void {
     this.activeBudget.set(null);
     this.budgetCompare.set(null);
+    this.budgetRecalc.set(null);
     this.budgetError.set(null);
   }
   async refreshBudgetCompare(): Promise<void> {
@@ -687,6 +691,7 @@ export class TaskStore {
     // The budget month we are in, see BUDGET_START_DAY.
     const [y, m] = budgetMonthOf(toISO(startOfToday()), BUDGET_START_DAY).split('-').map(Number);
     const from = toISO(new Date(y, m - 1, BUDGET_START_DAY));
+    this.budgetMainsOpen.set(new Set());
     this.budgetError.set(null);
     this.budgetDialog.set({
       id: null,
@@ -711,6 +716,53 @@ export class TaskStore {
     const d = this.budgetDialog();
     if (!d?.lines) return;
     this.budgetDialog.set({ ...d, lines: d.lines.map((l) => (l.key === key ? { ...l, ...patch, edited: true } : l)) });
+  }
+  /** Ticks every line of a category, or clears them when all are ticked. */
+  toggleBudgetLines(keys: readonly string[]): void {
+    const d = this.budgetDialog();
+    if (!d?.lines) return;
+    const on = d.lines.some((l) => keys.includes(l.key) && !l.on);
+    this.budgetDialog.set({ ...d, lines: d.lines.map((l) => (keys.includes(l.key) && l.on !== on ? { ...l, on, edited: true } : l)) });
+  }
+  toggleBudgetMainOpen(id: string): void {
+    const s = new Set(this.budgetMainsOpen());
+    if (!s.delete(id)) s.add(id);
+    this.budgetMainsOpen.set(s);
+  }
+  /** Works out the open budget's amounts anew from its months. Nothing is saved until approved. */
+  async openRecalc(): Promise<void> {
+    const b = this.activeBudget();
+    if (!b) return;
+    this.budgetError.set(null);
+    const waiting = { rows: null, kept: 0, saving: false };
+    this.budgetRecalc.set(waiting);
+    try {
+      const baseline = await firstValueFrom(this.api.getBudgetBaseline(b.baselineMonths, b.from, b.to));
+      if (this.budgetRecalc() === waiting) this.budgetRecalc.set({ ...recalcItems(b.items, baseline), saving: false });
+    } catch {
+      if (this.budgetRecalc() === waiting) this.budgetError.set(this.t('dialog.recalc.error'));
+    }
+  }
+  toggleRecalcRow(id: number): void {
+    const d = this.budgetRecalc();
+    if (d?.rows) this.budgetRecalc.set({ ...d, rows: d.rows.map((r) => (r.id === id ? { ...r, on: !r.on } : r)) });
+  }
+  async applyRecalc(): Promise<void> {
+    const b = this.activeBudget();
+    const d = this.budgetRecalc();
+    const amounts = d?.rows?.filter((r) => r.on).map((r) => ({ id: r.id, amount: r.now })) ?? [];
+    if (!b || !d || d.saving || !amounts.length) return;
+    this.budgetError.set(null);
+    this.budgetRecalc.set({ ...d, saving: true });
+    try {
+      await firstValueFrom(this.api.setBudgetAmounts(b.id, amounts));
+    } catch {
+      this.budgetRecalc.set({ ...d, saving: false });
+      this.budgetError.set(this.t('budget.error.save'));
+      return;
+    }
+    this.budgetRecalc.set(null);
+    await this.refreshActiveBudget();
   }
   /** What a suggested line is called: its sub, else its main. */
   budgetLineName(l: BudgetLine): string {
@@ -747,6 +799,7 @@ export class TaskStore {
     this.budgetError.set(null);
     const empty = ('items' in b ? b.items.length : b.itemCount) === 0;
     const length = budgetLength(b.from, b.to);
+    this.budgetMainsOpen.set(new Set());
     this.budgetDialog.set({
       id: b.id, name: b.name, from: b.from, length, to: budgetEnd(b.from, length), months: [...b.baselineMonths], lines: empty ? [] : null,
     });

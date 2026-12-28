@@ -151,6 +151,9 @@ export class ApiService {
   updateBudgetItem(budgetId: string, itemId: number, body: BudgetItemWrite): Observable<BudgetItem> {
     return this.http.put<BudgetItem>(`${this.base}/api/budgets/${budgetId}/items/${itemId}`, body);
   }
+  setBudgetAmounts(budgetId: string, amounts: { id: number; amount: number }[]): Observable<Budget> {
+    return this.http.put<Budget>(`${this.base}/api/budgets/${budgetId}/amounts`, amounts);
+  }
   deleteBudgetItem(budgetId: string, itemId: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/api/budgets/${budgetId}/items/${itemId}`);
   }

@@ -24,7 +24,7 @@ export class DialogBackService {
     { open: () => this.store.saveReportName() !== null, close: () => this.store.cancelSaveReport() },
     ...[
       this.store.aliasDialog, this.store.taskDialog, this.store.catDialog, this.store.moveSubDialog,
-      this.store.importSplit, this.store.importCat, this.store.budgetItemDialog, this.store.budgetDialog,
+      this.store.importSplit, this.store.importCat, this.store.budgetItemDialog, this.store.budgetDialog, this.store.budgetRecalc,
       this.store.repDrill,
     ].map((s) => ({ open: () => s() !== null, close: () => s.set(null) })),
   ];

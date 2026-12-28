@@ -20,6 +20,7 @@ import { SaveReportDialogComponent } from './dialogs/save-report-dialog.componen
 import { VoiceDialogComponent } from './dialogs/voice-dialog.component';
 import { ReportDrillDialogComponent } from './dialogs/report-drill-dialog.component';
 import { BudgetDialogComponent } from './dialogs/budget-dialog.component';
+import { BudgetRecalcDialogComponent } from './dialogs/budget-recalc-dialog.component';
 import { BudgetItemDialogComponent } from './dialogs/budget-item-dialog.component';
 import { IconComponent } from './shared/icon.component';
 
@@ -31,7 +32,7 @@ import { IconComponent } from './shared/icon.component';
     TaskDialogComponent, CategoryRenameDialogComponent, MoveSubDialogComponent,
     ImportCatDialogComponent, ImportClaudeDialogComponent, ImportSplitDialogComponent, ConfirmDialogComponent,
     SaveQueryDialogComponent, SaveReportDialogComponent, VoiceDialogComponent, ReportDrillDialogComponent,
-    BudgetDialogComponent, BudgetItemDialogComponent, IconComponent, AliasDialogComponent],
+    BudgetDialogComponent, BudgetItemDialogComponent, BudgetRecalcDialogComponent, IconComponent, AliasDialogComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

@@ -142,3 +142,47 @@ export function plannedOut(items: readonly BudgetItem[]): number {
 export function plannedIn(items: readonly BudgetItem[]): number {
   return round2(items.filter((i) => i.amount > 0).reduce((sum, i) => sum + i.amount, 0));
 }
+
+/** Lines under their main category, mains and subs in the app's own order; uncategorized last. */
+export function groupByMain<T extends { mainId: string | null; subId: string | null }>(
+  lines: readonly T[], mains: readonly { id: string }[], subs: readonly { id: string }[],
+): { mainId: string | null; lines: T[] }[] {
+  const at = new Map(subs.map((s, i) => [s.id, i]));
+  const known = new Set(mains.map((m) => m.id));
+  const order = (l: T) => (l.subId === null ? -1 : at.get(l.subId) ?? subs.length);
+  return [...mains.map((m) => m.id), null].map((mainId) => ({
+    mainId,
+    lines: lines.filter((l) => (l.mainId !== null && known.has(l.mainId) ? l.mainId : null) === mainId)
+      .sort((a, b) => order(a) - order(b)),
+  })).filter((g) => g.lines.length);
+}
+
+/** One planned amount that the budget's months would now make different. */
+export interface RecalcRow {
+  id: number;
+  title: string;
+  mainId: string | null;
+  subId: string | null;
+  old: number;
+  now: number;
+  on: boolean;
+}
+
+/**
+ * What the items' amounts would be from the baseline, rounded as when a budget is filled. Items it
+ * can't speak for keep their amount: priced by quantity, several subs, sharing a category with
+ * another item, or without money in those months.
+ */
+export function recalcItems(items: readonly BudgetItem[], baseline: BudgetBaseline): { rows: RecalcRow[]; kept: number } {
+  const key = (mainId: string | null, subId: string | null) => `${mainId ?? ''}|${subId ?? ''}`;
+  const own = (i: BudgetItem) => key(i.mainId, i.catIds[0] ?? null);
+  const rows: RecalcRow[] = [];
+  let kept = 0;
+  for (const i of items) {
+    const line = baseline.lines.find((l) => key(l.mainId, l.subId) === own(i));
+    if (!line || i.quantity !== null || i.catIds.length > 1 || items.some((o) => o !== i && own(o) === own(i))) { kept++; continue; }
+    const now = Math.sign(line.amount) * roundForPlan(Math.abs(line.amount));
+    if (now !== i.amount) rows.push({ id: i.id, title: i.title, mainId: i.mainId, subId: i.catIds[0] ?? null, old: i.amount, now, on: true });
+  }
+  return { rows, kept };
+}

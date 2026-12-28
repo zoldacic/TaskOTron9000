@@ -1,16 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TaskStore } from '../core/task.store';
+import { IconComponent } from '../shared/icon.component';
 import { DateInputComponent } from '../shared/date-input.component';
 import { I18nService } from '../core/i18n/i18n.service';
-import { BUDGET_MAX_MONTHS, BudgetLine, budgetMonthOf, lineAmount, round2 } from '../core/budget-util';
+import { BUDGET_MAX_MONTHS, BudgetLine, budgetMonthOf, groupByMain, lineAmount, round2 } from '../core/budget-util';
 import { fmtDay, fmtMonth, startOfToday, toISO } from '../core/date-util';
 import { fmtWhole } from '../core/money-util';
 
 @Component({
   selector: 'app-budget-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DateInputComponent],
+  imports: [DateInputComponent, IconComponent],
   template: `
     @if (store.budgetDialog(); as d) {
       <div class="dialog-backdrop" (click)="close()">
@@ -71,30 +72,46 @@ import { fmtWhole } from '../core/money-util';
                     {{ store.t('dialog.budget.scale', { count: round(store.budgetSuggestMonths()) }) }}
                   }
                 </p>
+                @for (g of groups(); track g.id) {
+                  <div class="main-line">
+                    <label class="pick" [title]="store.t('report.toggleMain', { name: g.name })">
+                      <input type="checkbox" [checked]="g.on === g.lines.length" [indeterminate]="g.on > 0 && g.on < g.lines.length"
+                             (change)="store.toggleBudgetLines(g.keys)">
+                      <span class="name">{{ g.name }}</span>
+                    </label>
+                    <button type="button" class="unfold" [attr.aria-expanded]="g.open"
+                            [attr.aria-label]="store.t('report.showSubs', { name: g.name })"
+                            (click)="store.toggleBudgetMainOpen(g.id)">
+                      <span class="sum" [class.in]="g.total > 0" [class.out]="g.total < 0">{{ fmt(g.total) }}</span>
+                      <span class="count">{{ g.on }}/{{ g.lines.length }}</span>
+                      <app-icon class="chev" [class.open]="g.open" name="chevron-down" [size]="16" />
+                    </button>
+                  </div>
+                  @if (g.open) {
+                    @for (l of g.lines; track l.key) {
+                      <div class="line" [class.off]="!l.on">
+                        <label class="pick">
+                          <input type="checkbox" [checked]="l.on" [attr.aria-label]="store.t('dialog.budget.includeLine', { name: store.budgetLineName(l) })"
+                                 (change)="store.updateBudgetLine(l.key, { on: !l.on })">
+                          <span class="what">
+                            <span class="name">{{ l.subId ? store.budgetLineName(l) : store.t('dialog.budget.noSub') }}</span>
+                            <span class="mean">@if (otherMain(l); as m) { {{ m }} · }{{ store.t('dialog.budget.mean', { amount: fmt(l.mean) }) }}</span>
+                          </span>
+                        </label>
+                        <span class="sign" [class.in]="l.income">{{ l.income ? '+' : '−' }}</span>
+                        <input class="input amount" inputmode="decimal" [value]="l.amountStr" [disabled]="!l.on"
+                               [class.bad]="l.on && amount(l) === null"
+                               [attr.aria-label]="store.t('dialog.budget.lineAmount', { name: store.budgetLineName(l) })"
+                               (input)="store.updateBudgetLine(l.key, { amountStr: value($event) })">
+                      </div>
+                    }
+                  }
+                }
                 @for (sec of sections(); track sec.income) {
                   <div class="sec">
                     <span>{{ store.t(sec.income ? 'dialog.budget.in' : 'dialog.budget.out') }}</span>
                     <span class="sum" [class.in]="sec.income" [class.out]="!sec.income">{{ fmt(sec.total) }}</span>
                   </div>
-                  @for (l of sec.lines; track l.key) {
-                    <div class="line" [class.off]="!l.on">
-                      <label class="pick">
-                        <input type="checkbox" [checked]="l.on" [attr.aria-label]="store.t('dialog.budget.includeLine', { name: store.budgetLineName(l) })"
-                               (change)="store.updateBudgetLine(l.key, { on: !l.on })">
-                        <span class="what">
-                          <span class="name">{{ store.budgetLineName(l) }}</span>
-                          <span class="mean">
-                            @if (l.subId && l.mainId) { {{ store.mainName(l.mainId) }} · }
-                            {{ store.t('dialog.budget.mean', { amount: fmt(l.mean) }) }}
-                          </span>
-                        </span>
-                      </label>
-                      <input class="input amount" inputmode="decimal" [value]="l.amountStr" [disabled]="!l.on"
-                             [class.bad]="l.on && amount(l) === null"
-                             [attr.aria-label]="store.t('dialog.budget.lineAmount', { name: store.budgetLineName(l) })"
-                             (input)="store.updateBudgetLine(l.key, { amountStr: value($event) })">
-                    </div>
-                  }
                 }
                 <div class="sec net">
                   <span>{{ store.t('dialog.budget.net') }}</span>
@@ -129,13 +146,19 @@ import { fmtWhole } from '../core/money-util';
     .hint.top { margin: 4px 0 10px; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chips .chip { min-height: 34px; }
-    .sec { display: flex; justify-content: space-between; padding: 12px 0 6px; font-weight: 700; font-size: 13px;
-           border-bottom: 2px solid var(--color-divider); }
-    .sec.net { border-bottom: 0; }
+    .sec { display: flex; justify-content: space-between; padding: 10px 0 0; font-weight: 700; font-size: 13px; }
     .sum { font-family: var(--font-mono); }
     .sum.in { color: var(--color-income); }
     .sum.out { color: var(--color-danger); }
     .line { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-divider); }
+    .main-line { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--color-divider); }
+    .unfold { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .count { min-width: 38px; text-align: right; font-family: var(--font-mono); font-weight: 400; color: var(--muted-strong); }
+    .chev { transition: transform 0.15s; }
+    .chev.open { transform: rotate(180deg); }
+    .line .pick { padding-left: 28px; }
+    .sign { flex: none; font-family: var(--font-mono); color: var(--color-danger); }
+    .sign.in { color: var(--color-income); }
     .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
     .pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--color-accent); }
     .what { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -173,13 +196,22 @@ export class BudgetDialogComponent {
   amount = lineAmount;
   maxMonths = BUDGET_MAX_MONTHS;
 
-  /** Spending first, then income, each with the total of its ticked lines. */
+  /** The total of the ticked lines: spending, then income. */
   readonly sections = computed(() => {
     const lines = this.store.budgetDialog()?.lines ?? [];
     return [false, true].map((income) => {
       const own = lines.filter((l) => l.income === income);
-      return { income, lines: own, total: this.sum(own) };
-    }).filter((s) => s.lines.length);
+      return { income, any: own.length > 0, total: this.sum(own) };
+    }).filter((s) => s.any);
+  });
+  /** The lines under their categories; one with a bad amount stays unfolded, so it can be found. */
+  readonly groups = computed(() => {
+    const open = this.store.budgetMainsOpen();
+    return groupByMain(this.store.budgetDialog()?.lines ?? [], this.store.mains(), this.store.subs()).map(({ mainId, lines }) => ({
+      id: mainId ?? '', name: mainId ? this.store.mainName(mainId) : this.store.t('budget.uncategorized'), lines,
+      keys: lines.map((l) => l.key), on: lines.filter((l) => l.on).length, total: this.sum(lines),
+      open: open.has(mainId ?? '') || lines.some((l) => l.on && lineAmount(l) === null),
+    }));
   });
   readonly net = computed(() => this.sum(this.store.budgetDialog()?.lines ?? []));
   private sum(lines: readonly BudgetLine[]): number {
@@ -199,6 +231,12 @@ export class BudgetDialogComponent {
   monthLabel(month: string): string {
     const label = fmtMonth(month, this.i18n.lang());
     return month === budgetMonthOf(toISO(startOfToday()), this.store.budgetStartDay()) ? this.store.t('dialog.budget.monthSoFar', { month: label }) : label;
+  }
+
+  /** The category a line's sub really belongs to, when it is another than the line's own. */
+  otherMain(l: BudgetLine): string | null {
+    const main = l.subId ? this.store.mainOfSub(l.subId) : null;
+    return main && main !== l.mainId ? this.store.mainName(main) : null;
   }
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }

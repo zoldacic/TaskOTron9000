@@ -148,6 +148,9 @@ public record BudgetItemWriteDto(
     List<string>? CatIds = null,
     string? Note = null);
 
+/// <summary>A new planned amount for one of a budget's items.</summary>
+public record BudgetAmountDto(int Id, decimal Amount);
+
 /// <param name="Diff">Actual − Planned: negative = over the plan, positive = under it.</param>
 /// <param name="Usual">What the budget's earlier months come to for this row; null when it has none.</param>
 /// <param name="Expected">While the period is running, how much of Planned should be used by today.</param>

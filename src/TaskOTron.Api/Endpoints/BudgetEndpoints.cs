@@ -140,6 +140,24 @@ public static class BudgetEndpoints
             return Results.NoContent();
         });
 
+        // New planned amounts for several items at once: all are changed, or none.
+        g.MapPut("/{id}/amounts", async (string id, List<BudgetAmountDto> dto, AppDbContext db) =>
+        {
+            var b = await db.Budgets.Include(x => x.Items).ThenInclude(i => i.Categories)
+                .FirstOrDefaultAsync(x => x.Id == id);
+            if (b is null) return Results.NotFound();
+            foreach (var a in dto)
+            {
+                var item = b.Items.FirstOrDefault(i => i.Id == a.Id);
+                if (item is null) return Results.BadRequest($"Unknown item {a.Id}.");
+                // Its amount follows from quantity x unit price, see ResolveAmount.
+                if (item.Quantity is not null && item.UnitPrice is not null) return Results.BadRequest($"Item {a.Id} is priced by quantity.");
+                item.Amount = a.Amount;
+            }
+            await db.SaveChangesAsync();
+            return Results.Ok(b.ToDto());
+        });
+
         // ---- planned vs actual ----
         // GET /api/budgets/{id}/comparison?groupBy=main|sub
         // The actual side comes from ReportBuilder over the budget's range with every category
