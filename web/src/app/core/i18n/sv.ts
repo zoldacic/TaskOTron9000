@@ -295,6 +295,8 @@ export const sv: Record<TranslationKey, string> = {
   'dialog.reportDrill.countOne': '1 transaktion',
   'dialog.reportDrill.count': '{count} transaktioner',
   'dialog.reportDrill.total': 'Totalt',
+  'dialog.reportDrill.usual': 'Vanligt',
+  'dialog.reportDrill.budgetEmpty': 'Inga transaktioner i den här kategorin under budgetens period än.',
   'dialog.reportDrill.noSub': 'Ingen underkategori',
   'dialog.reportDrill.noDate': 'Inget datum',
   'dialog.reportDrill.empty': 'Inget kvar i den här kategorin — intervallet eller kategorierna ändrades.',

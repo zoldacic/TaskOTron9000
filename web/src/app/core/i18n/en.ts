@@ -295,6 +295,8 @@ export const en = {
   'dialog.reportDrill.countOne': '1 transaction',
   'dialog.reportDrill.count': '{count} transactions',
   'dialog.reportDrill.total': 'Total',
+  'dialog.reportDrill.usual': 'Usual',
+  'dialog.reportDrill.budgetEmpty': 'No transactions in this category during the budget’s period yet.',
   'dialog.reportDrill.noSub': 'No sub category',
   'dialog.reportDrill.noDate': 'No date',
   'dialog.reportDrill.empty': 'Nothing left in this category — the range or the categories changed.',

@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Subject, firstValueFrom, takeUntil } from 'rxjs';
 import { ApiService } from './api.service';
 import {
-  AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary, BudgetWrite,
+  AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetCompareRow, BudgetItemWrite, BudgetSummary, BudgetWrite,
   Categories, DateKind, ImportClaudeSuggestion, ImportCommitRow, Instance, Instances, ImportRow, Main, NewTaskDefault, Recurrence,
   Report, ReportCategory, ReportPeriod, ReportSettings, SavedQuery, SavedReport, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
 } from '../models';
@@ -91,6 +91,10 @@ export interface ImportSplitDraft {
   aAmount: string; // kept as a string so the input edits freely (blank, '-', '.')
   bTitle: string;
 }
+/** A category whose transactions are listed: a report bar, or a row of a budget's comparison. */
+export type ReportDrill = ReportCategory & {
+  budget?: { from: string; to: string; mode: 'main' | 'sub'; row: BudgetCompareRow };
+};
 export interface BudgetDraft {
   id: string | null;
   name: string;
@@ -390,7 +394,8 @@ export class TaskStore {
   readonly repCatChart = signal<'bars' | 'donut'>('bars');
   readonly report = signal<Report | null>(null);
   // Non-null => the "what's in this bar" dialog is open for that breakdown row.
-  readonly repDrill = signal<ReportCategory | null>(null);
+  // Opened from a budget it carries that budget's row and period, used instead of the report's.
+  readonly repDrill = signal<ReportDrill | null>(null);
 
   // Saved reports keep the settings above under a name, never the figures.
   readonly savedReports = signal<SavedReport[]>([]);
@@ -2117,10 +2122,21 @@ export class TaskStore {
   }
   /** Open the "which transactions are in this bar" dialog for a breakdown row. */
   openRepDrill(cat: ReportCategory): void { this.repDrill.set(cat); }
+  /** The same dialog for a row of the open budget's comparison, over the budget's period. */
+  openBudgetDrill(row: BudgetCompareRow): void {
+    const b = this.activeBudget();
+    const mode = this.budgetCompare()?.groupBy;
+    if (!b || !mode) return;
+    this.repDrill.set({ id: row.id, name: row.name, net: row.actual, budget: { from: b.from, to: b.to, mode, row } });
+  }
   /** The tasks behind the drilled-into bar, computed from the same rules the server used. */
   readonly repDrillRows = computed<Todo[]>(() => {
     const cat = this.repDrill();
     if (!cat) return [];
+    if (cat.budget) {
+      const { from, to, mode } = cat.budget;
+      return drillCategory(this.todos(), cat.id, { start: from, end: to, mode, selectBy: 'sub', sel: null, universe: this.allSubIds() });
+    }
     return drillCategory(this.todos(), cat.id, {
       start: this.repStart(),
       end: this.repEnd(),

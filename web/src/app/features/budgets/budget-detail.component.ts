@@ -66,10 +66,13 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                   </thead>
                   <tbody>
                     @for (r of c.rows; track r.id) {
-                      <tr>
+                      <tr class="open-row">
                         <td>
-                          {{ rowName(r) }}
-                          @if (rowMain(r); as m) { <span class="row-main">{{ m }}</span> }
+                          <button type="button" class="row-open" (click)="store.openBudgetDrill(r)"
+                                  [attr.aria-label]="store.t('report.showTransactions', { name: rowName(r) })">
+                            {{ rowName(r) }}
+                            @if (rowMain(r); as m) { <span class="row-main">{{ m }}</span> }
+                          </button>
                         </td>
                         <td class="num">
                           {{ fmt(r.planned) }}
@@ -210,6 +213,13 @@ import { UNCATEGORIZED } from '../../core/report-drill';
     .cat { color: var(--muted-strong); }
     .pricing { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
     .verdict { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    /* One button per row, stretched over all of it. */
+    .open-row { position: relative; }
+    .open-row:hover { background: var(--tint-hover); }
+    .row-open { padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .row-open::after { content: ''; position: absolute; inset: 0; }
+    .row-open:focus-visible { outline: none; }
+    .row-open:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -2px; }
     .row-main { margin-left: 6px; font-size: 12px; color: var(--muted-strong); }
     .in { color: var(--color-income); }
     .out { color: var(--color-danger); }

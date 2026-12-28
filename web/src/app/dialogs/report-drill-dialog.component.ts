@@ -20,12 +20,12 @@ import { IconComponent } from '../shared/icon.component';
         <div class="dialog wide" (click)="$event.stopPropagation()" (keydown.escape)="close()">
           <h2 class="dialog-title">{{ name() }}</h2>
           <p class="dialog-sub">
-            {{ store.t('dialog.reportDrill.range', { from: store.repStart(), to: store.repEnd() }) }}
+            {{ store.t('dialog.reportDrill.range', { from: d.budget?.from ?? store.repStart(), to: d.budget?.to ?? store.repEnd() }) }}
             · {{ rows().length === 1 ? store.t('dialog.reportDrill.countOne') : store.t('dialog.reportDrill.count', { count: rows().length }) }}
           </p>
 
           @if (rows().length === 0) {
-            <p class="empty">{{ store.t('dialog.reportDrill.empty') }}</p>
+            <p class="empty">{{ store.t(d.budget ? 'dialog.reportDrill.budgetEmpty' : 'dialog.reportDrill.empty') }}</p>
           } @else {
             <ul class="rows">
               @for (t of rows(); track t.id) {
@@ -54,6 +54,17 @@ import { IconComponent } from '../shared/icon.component';
             </div>
           }
 
+          @if (d.budget?.row; as r) {
+            <div class="plan">
+              <span class="t-label">{{ store.t('budget.col.planned') }}</span><span class="amount">{{ fmt(r.planned) }}</span>
+              @if (r.usual !== null) {
+                <span class="t-label">{{ store.t('dialog.reportDrill.usual') }}</span><span class="amount">{{ fmt(r.usual) }}</span>
+              }
+              <span class="t-label">{{ store.t('budget.col.diff') }}</span>
+              <span class="amount" [class.in]="r.diff > 0" [class.out]="r.diff < 0">{{ fmt(r.diff) }}</span>
+            </div>
+          }
+
           <div class="dialog-actions">
             <button class="btn btn-primary" (click)="close()" autofocus>{{ store.t('common.close') }}</button>
           </div>
@@ -78,6 +89,8 @@ import { IconComponent } from '../shared/icon.component';
     .in { color: var(--color-income); }
     .out { color: var(--color-danger); }
     .total { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0 0; }
+    .plan { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding: 12px 0 0; }
+    .plan .amount { text-align: right; }
     .t-label { font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
     @media (max-width: 560px) {
       .date { width: 72px; }
@@ -95,7 +108,10 @@ export class ReportDrillDialogComponent {
   readonly name = computed(() => {
     const d = this.store.repDrill();
     if (!d) return '';
-    return d.id === UNCATEGORIZED ? this.store.t('report.uncategorized') : d.name;
+    if (d.id === UNCATEGORIZED) return this.store.t('report.uncategorized');
+    // Several mains can have a sub of the same name.
+    const main = d.budget?.mode === 'sub' ? this.store.mainOfSub(d.id) : null;
+    return main ? `${d.name} · ${this.store.mainName(main)}` : d.name;
   });
 
   readonly total = computed(() => this.rows().reduce((s, t) => s + (t.amount ?? 0), 0));
