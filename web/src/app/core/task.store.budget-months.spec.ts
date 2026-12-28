@@ -3,7 +3,7 @@ import { of, Subject } from 'rxjs';
 import { TaskStore } from './task.store';
 import { ApiService } from './api.service';
 import { BudgetBaseline, BudgetWrite, Todo } from '../models';
-import { moneyMonths } from './budget-util';
+import { moneyMonths, roundForPlan } from './budget-util';
 
 const todo = (due: string | null, amount: number | null) => ({ due, amount }) as Todo;
 
@@ -46,7 +46,11 @@ describe('TaskStore budget from earlier months', () => {
     ], '2026-12')).toEqual([{ month: '2026-11', count: 2 }, { month: '2026-10', count: 1 }]);
   });
 
-  it('keeps the means as the budget when nothing is changed', async () => {
+  it('rounds suggestions to amounts someone would plan', () => {
+    expect([3, 76.67, 102.67, 412.67, 2377.67, 19294.25].map(roundForPlan)).toEqual([10, 80, 100, 400, 2400, 19300]);
+  });
+
+  it('keeps the rounded means as the budget when nothing is changed', async () => {
     store.openNewBudget();
     store.updateBudgetDialog({ name: 'January' });
     store.toggleBudgetMonth('2026-11');
@@ -58,7 +62,7 @@ describe('TaskStore budget from earlier months', () => {
     await store.saveBudget();
     expect(written?.baselineMonths).toEqual(['2026-10', '2026-11']);
     expect(written?.items?.map((i) => [i.title, i.amount, i.mainId, i.catIds])).toEqual([
-      ['Pay', 30000, 'work', ['pay']], ['Home', -9000, 'home', []], ['Food', -4000.5, 'home', ['food']],
+      ['Pay', 30000, 'work', ['pay']], ['Home', -9000, 'home', []], ['Food', -4000, 'home', ['food']],
     ]);
   });
 
@@ -94,7 +98,7 @@ describe('TaskStore budget from earlier months', () => {
     await answer({ months: 1, lines: [{ mainId: 'home', subId: 'food', amount: -2 }, { mainId: 'home', subId: null, amount: -7 }] });
     await answer(baseline, 1); // the older request answers last
     expect(line('home|food').amountStr).toBe('1');
-    expect(line('home|').amountStr).toBe('7');
+    expect(line('home|').amountStr).toBe('10');
     expect(store.budgetSuggesting()).toBe(false);
   });
 

@@ -4,6 +4,12 @@
 
 import { BudgetBaseline, BudgetItem, BudgetItemWrite, Todo } from '../models';
 
+/** A suggested amount (unsigned) as someone would plan it: to the nearest 10, 50 from 100 or 100 from 1,000. */
+export function roundForPlan(n: number): number {
+  const step = n >= 1000 ? 100 : n >= 100 ? 50 : 10;
+  return Math.max(step, Math.round(n / step) * step);
+}
+
 /** One suggested line in the budget dialog. The amount is typed without a sign: `income` says which. */
 export interface BudgetLine {
   key: string;
@@ -35,7 +41,7 @@ export function toBudgetLines(baseline: BudgetBaseline, before: readonly BudgetL
       const old = before.find((b) => b.key === key && b.income === income && b.edited);
       return {
         key, mainId: l.mainId, subId: l.subId, income, mean: l.amount,
-        amountStr: old?.amountStr ?? String(Math.abs(l.amount)), on: old?.on ?? true, edited: !!old,
+        amountStr: old?.amountStr ?? String(roundForPlan(Math.abs(l.amount))), on: old?.on ?? true, edited: !!old,
       };
     })
     .sort((a, b) => Math.abs(b.mean) - Math.abs(a.mean));

@@ -26,8 +26,8 @@ describe('TaskStore budget comparison details', () => {
   });
 
   const open = (groupBy: 'main' | 'sub', id: string) => {
-    const row = { id, name: id, planned: 0, actual: 0, diff: 0, usual: null };
-    store.budgetCompare.set({ groupBy, planned: 0, actual: 0, diff: 0, rows: [row] });
+    const row = { id, name: id, planned: 0, actual: 0, diff: 0, usual: null, expected: null, paceDiff: null };
+    store.budgetCompare.set({ groupBy, planned: 0, actual: 0, diff: 0, rows: [row], today: null, expected: null, paceDiff: null });
     store.openBudgetDrill(row);
     return store.repDrillRows().map((t) => t.id);
   };

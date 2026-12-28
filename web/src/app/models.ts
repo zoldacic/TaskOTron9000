@@ -171,6 +171,8 @@ export interface BudgetCompareRow {
   actual: number;
   diff: number; // actual − planned: negative = over the plan, positive = under it
   usual: number | null; // what the budget’s earlier months come to; null when it has none
+  expected: number | null; // how much of planned should be used by today; null unless the period is running
+  paceDiff: number | null; // actual up to today − expected
 }
 
 export interface BudgetCompare {
@@ -179,6 +181,9 @@ export interface BudgetCompare {
   actual: number;
   diff: number;
   rows: BudgetCompareRow[];
+  today: string | null; // the day expected and paceDiff are for; null unless the period is running
+  expected: number | null;
+  paceDiff: number | null;
 }
 
 export type QueryDateKind = 'any' | 'due' | 'transaction';

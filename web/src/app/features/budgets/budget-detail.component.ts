@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
-import { fmtMoney } from '../../core/money-util';
+import { fmtWhole } from '../../core/money-util';
 import { fmtMonth } from '../../core/date-util';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { BudgetCompareRow, BudgetItem } from '../../models';
@@ -51,6 +51,9 @@ import { UNCATEGORIZED } from '../../core/report-drill';
           <p class="hint">{{ store.t('budget.vsActualHint') }}@if (b.baselineMonths.length) { {{ store.t('budget.usualBasis', { months: monthList(b.baselineMonths) }) }}}</p>
 
           @if (store.budgetCompare(); as c) {
+            @if (c.today && c.rows.length) {
+              <p class="hint">{{ store.t(b.baselineMonths.length ? 'budget.paceHint' : 'budget.paceHintEven', { date: c.today }) }}</p>
+            }
             @if (c.rows.length === 0) {
               <p class="empty-line">{{ store.t('budget.compareEmpty') }}</p>
             } @else {
@@ -61,7 +64,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                       <th>{{ store.t('budget.col.category') }}</th>
                       <th class="num">{{ store.t('budget.col.planned') }}</th>
                       <th class="num">{{ store.t('budget.col.actual') }}</th>
-                      <th class="num">{{ store.t('budget.col.diff') }}</th>
+                      <th class="num">{{ store.t(c.today ? 'budget.col.diffToday' : 'budget.col.diff') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -78,10 +81,14 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                           {{ fmt(r.planned) }}
                           @if (r.usual !== null) { <span class="pricing">{{ store.t('budget.usual', { amount: fmt(r.usual) }) }}</span> }
                         </td>
-                        <td class="num">{{ fmt(r.actual) }}</td>
                         <td class="num">
-                          <span [class.in]="r.diff > 0" [class.out]="r.diff < 0">{{ fmt(r.diff) }}</span>
+                          {{ fmt(r.actual) }}
+                          @if (r.expected !== null) { <span class="pricing">{{ store.t('budget.expected', { amount: fmt(r.expected) }) }}</span> }
+                        </td>
+                        <td class="num">
+                          <span [class.in]="diff(r) > 0" [class.out]="diff(r) < 0">{{ fmt(diff(r)) }}</span>
                           <span class="verdict">{{ verdict(r) }}</span>
+                          @if (remaining(r); as left) { <span class="pricing wrap">{{ left }}</span> }
                         </td>
                       </tr>
                     }
@@ -90,8 +97,11 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                     <tr>
                       <td>{{ store.t('budget.total') }}</td>
                       <td class="num">{{ fmt(c.planned) }}</td>
-                      <td class="num">{{ fmt(c.actual) }}</td>
-                      <td class="num" [class.in]="c.diff > 0" [class.out]="c.diff < 0">{{ fmt(c.diff) }}</td>
+                      <td class="num">
+                        {{ fmt(c.actual) }}
+                        @if (c.expected !== null) { <span class="pricing">{{ store.t('budget.expected', { amount: fmt(c.expected) }) }}</span> }
+                      </td>
+                      <td class="num" [class.in]="diff(c) > 0" [class.out]="diff(c) < 0">{{ fmt(diff(c)) }}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -212,6 +222,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
     .note { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
     .cat { color: var(--muted-strong); }
     .pricing { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
+    .wrap { white-space: normal; }
     .verdict { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; }
     /* One button per row, stretched over all of it. */
     .open-row { position: relative; }
@@ -259,7 +270,7 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
   }
   ngOnDestroy(): void { this.store.closeBudget(); }
 
-  fmt(n: number): string { return fmtMoney(n); }
+  fmt(n: number): string { return fmtWhole(n); }
 
   /** An item's category: its main and any subs, or nothing. */
   catLabel(i: BudgetItem): string {
@@ -284,14 +295,28 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
     return main ? this.store.mainName(main) : null;
   }
 
+  /** The difference shown: against today's share of the plan while the period runs, else all of it. */
+  diff(r: { diff: number; paceDiff: number | null }): number {
+    return Math.round(r.paceDiff ?? r.diff); // whole kronor, as shown
+  }
+
+  /** While the period runs, where the row stands against its whole budget. */
+  remaining(r: BudgetCompareRow): string | null {
+    if (r.paceDiff === null || r.planned === 0 || Math.round(r.diff) === 0) return null;
+    const amount = fmtWhole(Math.abs(r.diff)).replace('+', '');
+    if (r.planned > 0) return r.diff < 0 ? this.store.t('budget.toCome', { amount }) : null;
+    return this.store.t(r.diff < 0 ? 'budget.overBudget' : 'budget.left', { amount });
+  }
+
   /** Plain-language read on the difference; the sign alone is easy to misread. */
   verdict(r: BudgetCompareRow): string {
-    if (r.diff === 0) return this.store.t('budget.onPlan');
+    const diff = this.diff(r);
+    if (diff === 0) return this.store.t('budget.onPlan');
     // Income short of the plan is not "over" it, though the difference is negative too.
     if (r.planned > 0 || (r.planned === 0 && r.actual > 0)) {
-      return this.store.t(r.diff < 0 ? 'budget.incomeBelow' : 'budget.incomeAbove');
+      return this.store.t(diff < 0 ? 'budget.incomeBelow' : 'budget.incomeAbove');
     }
-    return this.store.t(r.diff < 0 ? 'budget.over' : 'budget.under');
+    return this.store.t(diff < 0 ? 'budget.over' : 'budget.under');
   }
 
   remove(id: string): void {

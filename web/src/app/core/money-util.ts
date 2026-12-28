@@ -9,3 +9,9 @@ export function fmtMoney(n: number): string {
 export function fmtAbs(n: number): string {
   return Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+/** Money in whole kronor, for budgets: a plan isn't exact to the öre. */
+export function fmtWhole(n: number): string {
+  const r = Math.round(Math.abs(n));
+  return fmtMoney(n < 0 && r > 0 ? -r : r).replace(/\.00$/, '');
+}

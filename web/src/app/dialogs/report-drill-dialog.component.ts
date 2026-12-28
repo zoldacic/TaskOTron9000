@@ -3,7 +3,7 @@ import { TitleTextComponent } from '../shared/title-text.component';
 import { TaskStore } from '../core/task.store';
 import { Todo } from '../models';
 import { UNCATEGORIZED } from '../core/report-drill';
-import { fmtMoney } from '../core/money-util';
+import { fmtMoney, fmtWhole } from '../core/money-util';
 import { IconComponent } from '../shared/icon.component';
 
 /**
@@ -56,12 +56,17 @@ import { IconComponent } from '../shared/icon.component';
 
           @if (d.budget?.row; as r) {
             <div class="plan">
-              <span class="t-label">{{ store.t('budget.col.planned') }}</span><span class="amount">{{ fmt(r.planned) }}</span>
+              <span class="t-label">{{ store.t('budget.col.planned') }}</span><span class="amount">{{ whole(r.planned) }}</span>
               @if (r.usual !== null) {
-                <span class="t-label">{{ store.t('dialog.reportDrill.usual') }}</span><span class="amount">{{ fmt(r.usual) }}</span>
+                <span class="t-label">{{ store.t('dialog.reportDrill.usual') }}</span><span class="amount">{{ whole(r.usual) }}</span>
               }
-              <span class="t-label">{{ store.t('budget.col.diff') }}</span>
-              <span class="amount" [class.in]="r.diff > 0" [class.out]="r.diff < 0">{{ fmt(r.diff) }}</span>
+              @if (r.expected !== null && r.paceDiff !== null) {
+                <span class="t-label">{{ store.t('dialog.reportDrill.expected') }}</span><span class="amount">{{ whole(r.expected) }}</span>
+                <span class="t-label">{{ store.t('dialog.reportDrill.diffToday') }}</span>
+                <span class="amount" [class.in]="r.paceDiff > 0" [class.out]="r.paceDiff < 0">{{ whole(r.paceDiff) }}</span>
+              }
+              <span class="t-label">{{ store.t(r.expected === null ? 'budget.col.diff' : 'dialog.reportDrill.diffFull') }}</span>
+              <span class="amount" [class.in]="r.diff > 0" [class.out]="r.diff < 0">{{ whole(r.diff) }}</span>
             </div>
           }
 
@@ -101,6 +106,7 @@ export class ReportDrillDialogComponent {
   store = inject(TaskStore);
 
   fmt = fmtMoney;
+  whole = fmtWhole;
 
   readonly rows = this.store.repDrillRows;
 

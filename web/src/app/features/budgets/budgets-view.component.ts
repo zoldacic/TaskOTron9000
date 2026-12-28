@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
-import { fmtMoney } from '../../core/money-util';
+import { fmtWhole } from '../../core/money-util';
 import { BudgetSummary } from '../../models';
 
 @Component({
@@ -83,7 +83,7 @@ import { BudgetSummary } from '../../models';
 export class BudgetsViewComponent {
   store = inject(TaskStore);
 
-  fmt(n: number): string { return fmtMoney(n); }
+  fmt(n: number): string { return fmtWhole(n); }
 
   itemsLabel(b: BudgetSummary): string {
     return this.store.t(b.itemCount === 1 ? 'budget.itemCount' : 'budget.itemsCount', { count: b.itemCount });

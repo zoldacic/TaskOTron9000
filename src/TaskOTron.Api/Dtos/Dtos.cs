@@ -150,13 +150,20 @@ public record BudgetItemWriteDto(
 
 /// <param name="Diff">Actual − Planned: negative = over the plan, positive = under it.</param>
 /// <param name="Usual">What the budget's earlier months come to for this row; null when it has none.</param>
-public record BudgetCompareRowDto(string Id, string Name, decimal Planned, decimal Actual, decimal Diff, decimal? Usual = null);
+/// <param name="Expected">While the period is running, how much of Planned should be used by today.</param>
+/// <param name="PaceDiff">Actual up to today − Expected.</param>
+public record BudgetCompareRowDto(
+    string Id, string Name, decimal Planned, decimal Actual, decimal Diff, decimal? Usual = null,
+    decimal? Expected = null, decimal? PaceDiff = null);
 public record BudgetCompareDto(
     string GroupBy,       // "main" | "sub"
     decimal Planned,
     decimal Actual,
     decimal Diff,
-    List<BudgetCompareRowDto> Rows);
+    List<BudgetCompareRowDto> Rows,
+    string? Today = null, // the day Expected and PaceDiff are for; null unless the period is running
+    decimal? Expected = null,
+    decimal? PaceDiff = null);
 
 // ---- Title defaults ----
 /// <summary>Amount null: the rule applies whatever the amount; otherwise only to that exact amount.</summary>

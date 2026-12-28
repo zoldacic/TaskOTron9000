@@ -181,10 +181,21 @@ public static class BudgetEndpoints
                 .GroupBy(l => (groupBy == "sub" ? l.SubId : l.MainId) ?? ReportBuilder.Uncategorized)
                 .ToDictionary(x => x.Key, x => x.Sum(l => l.Amount));
 
+            // How it is going on the day we are at, while the period is running.
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var pace = BudgetPace.IsRunning(budget.From, budget.To, today)
+                ? BudgetPace.Build(planned, tasks, months, budget.From, budget.To, today,
+                    ReportBuilder.Build(tasks, budget.From, today, repSel: null, groupBy, reportMains, reportSubs), groupBy)
+                : null;
+
             return Results.Ok(new BudgetCompareDto(
                 groupBy, r.Planned, r.Actual, r.Diff,
                 r.Rows.Select(x => new BudgetCompareRowDto(x.Id, x.Name, x.Planned, x.Actual, x.Diff,
-                    months.Count > 0 ? usual.GetValueOrDefault(x.Id) : null)).ToList()));
+                    months.Count > 0 ? usual.GetValueOrDefault(x.Id) : null,
+                    pace is null ? null : pace.GetValueOrDefault(x.Id)?.Expected ?? 0m,
+                    pace is null ? null : pace.GetValueOrDefault(x.Id)?.Diff ?? 0m)).ToList(),
+                pace is null ? null : today.ToString("yyyy-MM-dd"),
+                pace?.Values.Sum(p => p.Expected), pace?.Values.Sum(p => p.Diff)));
         });
     }
 

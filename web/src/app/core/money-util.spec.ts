@@ -1,4 +1,4 @@
-import { fmtMoney, fmtAbs } from './money-util';
+import { fmtMoney, fmtWhole, fmtAbs } from './money-util';
 
 describe('money-util', () => {
   it('formats positive with + and two decimals', () => {
@@ -14,5 +14,13 @@ describe('money-util', () => {
   it('fmtAbs drops the sign', () => {
     expect(fmtAbs(-84.5)).toBe('84.50');
     expect(fmtAbs(650)).toBe('650.00');
+  });
+});
+
+describe('fmtWhole', () => {
+  it('drops the öre and never shows a minus zero', () => {
+    expect(fmtWhole(-19294.25)).toBe(fmtMoney(-19294).replace('.00', ''));
+    expect(fmtWhole(1234.5)).toBe(fmtMoney(1235).replace('.00', ''));
+    expect(fmtWhole(-0.4)).toBe(fmtWhole(0));
   });
 });

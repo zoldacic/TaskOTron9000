@@ -33,7 +33,7 @@ prototype outputs.
 | Title defaults | `GET /api/title-defaults`, `PUT/DELETE /api/title-defaults/{title}` |
 | Import | `POST /api/import/parse`, `POST /api/import/commit`, `POST /api/import/suggest` (asks Claude for categories; needs an Anthropic API key) |
 | Reports | `GET /api/report?from=YYYY-MM-DD&to=YYYY-MM-DD&categories=<csv>&groupBy=main\|sub&selectBy=main\|sub` (`selectBy`: what `categories` holds; default the same as `groupBy`) |
-| Budgets | `GET/POST /api/budgets`, `GET/PUT/DELETE /api/budgets/{id}`, items under `/items`, `GET /api/budgets/{id}/comparison?groupBy=main\|sub`, `GET /api/budgets/baseline?months=2026-10,2026-11&from=&to=` (the mean of those months, scaled to the period; saves nothing) |
+| Budgets | `GET/POST /api/budgets`, `GET/PUT/DELETE /api/budgets/{id}`, items under `/items`, `GET /api/budgets/{id}/comparison?groupBy=main\|sub`, `GET /api/budgets/baseline?months=2026-10,2026-11&from=&to=` (the mean of those months, scaled to the period; saves nothing). While the period is running, the comparison also gives what should be used by today (`expected`, `paceDiff`) |
 | Saved reports | `GET/POST /api/saved-reports`, `PUT/DELETE /api/saved-reports/{id}` (settings only, never figures; a period of `month`, `last30` or `year` follows today's date) |
 
 See `src/TaskOTron.Api/TaskOTron.Api.http` for ready-to-run example requests. `GET /healthz`

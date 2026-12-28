@@ -5,7 +5,7 @@ import { DateInputComponent } from '../shared/date-input.component';
 import { I18nService } from '../core/i18n/i18n.service';
 import { BudgetLine, lineAmount, round2 } from '../core/budget-util';
 import { fmtMonth, startOfToday, toISO } from '../core/date-util';
-import { fmtMoney } from '../core/money-util';
+import { fmtWhole } from '../core/money-util';
 
 @Component({
   selector: 'app-budget-dialog',
@@ -159,7 +159,7 @@ export class BudgetDialogComponent {
   store = inject(TaskStore);
   private router = inject(Router);
   private i18n = inject(I18nService);
-  fmt = fmtMoney;
+  fmt = fmtWhole;
   round = round2;
   amount = lineAmount;
 
