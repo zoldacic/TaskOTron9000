@@ -93,7 +93,7 @@ import { IconComponent } from '../shared/icon.component';
     .plan .amount { text-align: right; }
     .t-label { font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
     @media (max-width: 560px) {
-      .date { width: 72px; }
+      .date { width: 72px; font-size: 11px; white-space: nowrap; }
     }
   `],
 })
