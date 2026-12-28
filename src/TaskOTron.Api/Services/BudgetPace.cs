@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace TaskOTron.Api.Services;
 
 /// <param name="Expected">How much of the plan should be used by today.</param>
@@ -25,7 +23,7 @@ public static class BudgetPace
     {
         var history = tasks
             .Where(t => t.Amount is not null && t.Due is { } d
-                && months.Contains(d.ToString("yyyy-MM", CultureInfo.InvariantCulture)))
+                && months.Contains(BudgetMonth.Name(d, from.Day)))
             .ToList();
         var windows = Windows(from, to, today);
         var even = (decimal)(today.DayNumber - from.DayNumber + 1) / (to.DayNumber - from.DayNumber + 1);
@@ -58,28 +56,22 @@ public static class BudgetPace
         {
             decimal soFar = 0, all = 0;
             foreach (var t in history.Where(t => t.Amount!.Value * planned > 0 && match(t)))
-                foreach (var (first, last, reached) in windows)
+                foreach (var (last, reached) in windows)
                 {
-                    var day = t.Due!.Value.Day;
-                    if (day < first || day > last) continue;
+                    var at = BudgetMonth.Position(t.Due!.Value, from.Day);
+                    if (at > last) continue;
                     all += t.Amount!.Value;
-                    if (day <= reached) soFar += t.Amount!.Value;
+                    if (at <= reached) soFar += t.Amount!.Value;
                 }
             return all == 0 ? null : soFar / all;
         }
     }
 
-    /// <summary>The days of the month the period covers, one entry per calendar month, and the day
-    /// reached in each (0 = not begun). The end of a month always means day 31, so the last days of
-    /// a longer earlier month aren't lost.</summary>
-    private static List<(int First, int Last, int Reached)> Windows(DateOnly from, DateOnly to, DateOnly today)
-    {
-        var res = new List<(int, int, int)>();
-        for (var m = new DateOnly(from.Year, from.Month, 1); m <= to; m = m.AddMonths(1))
-        {
-            var end = m.AddMonths(1).AddDays(-1);
-            res.Add((from > m ? from.Day : 1, to < end ? to.Day : 31, today >= end ? 31 : today >= m ? today.Day : 0));
-        }
-        return res;
-    }
+    /// <summary>Per budget month of the period, the last position it covers and the one reached
+    /// today (-1 = not begun), as <see cref="BudgetMonth.Position"/>. A month that is covered or
+    /// over to its end has no limit, so the last days of a longer earlier month aren't lost.</summary>
+    private static List<(int Last, int Reached)> Windows(DateOnly from, DateOnly to, DateOnly today) =>
+        BudgetMonth.Of(from, to).Select(m => (
+            to >= m.Last ? int.MaxValue : BudgetMonth.Position(to, from.Day),
+            today >= m.Last ? int.MaxValue : today >= m.First ? BudgetMonth.Position(today, from.Day) : -1)).ToList();
 }

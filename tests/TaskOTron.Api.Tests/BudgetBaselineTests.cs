@@ -86,9 +86,24 @@ public class BudgetBaselineTests : IDisposable
     [InlineData("2027-02-01", "2027-02-28", 1)]
     [InlineData("2027-01-01", "2027-03-31", 3)]
     [InlineData("2026-12-01", "2027-01-31", 2)]
-    [InlineData("2027-04-16", "2027-05-31", 1.5)]
+    [InlineData("2027-04-16", "2027-05-31", 1.516129)] // a month from the 16th, then 16 of 31 days
+    [InlineData("2026-12-03", "2027-01-02", 1)]
+    [InlineData("2027-01-31", "2027-03-30", 2)]
     public void Scales_to_the_length_of_the_period(string from, string to, double months) =>
-        Assert.Equal((decimal)months, BudgetBaseline.MonthsIn(DateOnly.Parse(from), DateOnly.Parse(to)));
+        Assert.Equal((decimal)months, BudgetBaseline.MonthsIn(DateOnly.Parse(from), DateOnly.Parse(to)), 5);
+
+    [Fact]
+    public void Months_start_on_the_same_day_as_the_period()
+    {
+        // The same bill, drawn on the last of October and, for November, on 1 December.
+        var tasks = new[] { T("2026-10-30", -100m, "home", "bill"), T("2026-12-01", -100m, "home", "bill"), T("2026-12-03", -999m, "home", "bill") };
+        var line = Assert.Single(BudgetBaseline.Build(tasks, ["2026-10", "2026-11"], new(2027, 1, 3), new(2027, 2, 2)));
+        Assert.Equal(-100m, line.Amount);
+        Assert.Equal("2026-11", BudgetMonth.Name(new(2026, 12, 2), 3));
+        Assert.Equal("2026-12", BudgetMonth.Name(new(2027, 1, 2), 3));
+        Assert.Equal("2027-02", BudgetMonth.Name(new(2027, 2, 28), 31)); // February has no 31st
+        Assert.Equal("2027-02", BudgetMonth.Name(new(2027, 3, 30), 31));
+    }
 
     [Fact]
     public async Task A_saved_suggestion_is_compared_with_tasks_added_later()

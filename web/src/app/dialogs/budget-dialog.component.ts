@@ -3,8 +3,8 @@ import { Router } from '@angular/router';
 import { TaskStore } from '../core/task.store';
 import { DateInputComponent } from '../shared/date-input.component';
 import { I18nService } from '../core/i18n/i18n.service';
-import { BudgetLine, lineAmount, round2 } from '../core/budget-util';
-import { fmtMonth, startOfToday, toISO } from '../core/date-util';
+import { BudgetLine, budgetMonthOf, lineAmount, round2 } from '../core/budget-util';
+import { fmtDay, fmtMonth, startOfToday, toISO } from '../core/date-util';
 import { fmtWhole } from '../core/money-util';
 
 @Component({
@@ -42,7 +42,8 @@ import { fmtWhole } from '../core/money-util';
           <div class="field mt">
             <span class="kicker">{{ store.t('dialog.budget.months') }}</span>
             @if (store.budgetMonths().length) {
-              <p class="hint top">{{ store.t(d.lines ? 'dialog.budget.monthsHint' : 'dialog.budget.monthsHintFilled') }}</p>
+              <p class="hint top">{{ store.t(d.lines ? 'dialog.budget.monthsHint' : 'dialog.budget.monthsHintFilled') }}
+                @if (store.budgetStartDay() > 1) { {{ store.t('dialog.budget.monthsFrom', { example: monthSpan(store.budgetMonths()[0].month) }) }} }</p>
               <div class="chips">
                 @for (m of store.budgetMonths(); track m.month) {
                   <button type="button" class="chip" [class.on]="d.months.includes(m.month)"
@@ -176,10 +177,19 @@ export class BudgetDialogComponent {
     return round2(lines.reduce((s, l) => s + (l.on ? lineAmount(l) ?? 0 : 0), 0));
   }
 
+  /** "Nov 2026 = Nov 3 – Dec 2" */
+  monthSpan(month: string): string {
+    const day = this.store.budgetStartDay(), lang = this.i18n.lang();
+    const [y, m] = month.split('-').map(Number);
+    const start = (yy: number, mm: number) => new Date(yy, mm, Math.min(day, new Date(yy, mm + 1, 0).getDate()));
+    const next = start(m === 12 ? y + 1 : y, m % 12);
+    return `${fmtMonth(month, lang)} = ${fmtDay(start(y, m - 1), lang)} – ${fmtDay(new Date(next.getFullYear(), next.getMonth(), next.getDate() - 1), lang)}`;
+  }
+
   /** "Nov 2026"; the month we are in is marked as not finished. */
   monthLabel(month: string): string {
     const label = fmtMonth(month, this.i18n.lang());
-    return month === toISO(startOfToday()).slice(0, 7) ? this.store.t('dialog.budget.monthSoFar', { month: label }) : label;
+    return month === budgetMonthOf(toISO(startOfToday()), this.store.budgetStartDay()) ? this.store.t('dialog.budget.monthSoFar', { month: label }) : label;
   }
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }

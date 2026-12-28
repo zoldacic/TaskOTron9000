@@ -19,7 +19,7 @@ import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
 import {
-  BudgetLine, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
+  BUDGET_START_DAY, BudgetLine, budgetMonthOf, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
 } from './budget-util';
 import { toISO, addDays, startOfToday, diffDays, pastDayLabel } from './date-util';
 import { parseVoiceCommand } from './voice-command';
@@ -683,21 +683,23 @@ export class TaskStore {
   }
 
   openNewBudget(): void {
-    // Default to the current month — the commonest plan, and it matches the report's quick range.
-    const now = startOfToday();
+    // The budget month we are in, see BUDGET_START_DAY.
+    const [y, m] = budgetMonthOf(toISO(startOfToday()), BUDGET_START_DAY).split('-').map(Number);
     this.budgetError.set(null);
     this.budgetDialog.set({
       id: null,
       name: '',
-      from: toISO(new Date(now.getFullYear(), now.getMonth(), 1)),
-      to: toISO(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+      from: toISO(new Date(y, m - 1, BUDGET_START_DAY)),
+      to: toISO(new Date(y, m, BUDGET_START_DAY - 1)),
       months: [],
       lines: [],
     });
     void this.suggestBudget();
   }
+  /** The day the comparison months start on: the same as the period in the dialog. */
+  readonly budgetStartDay = computed(() => Number(this.budgetDialog()?.from.slice(8)) || 1);
   /** Months with money in them, to choose between in the budget dialog. */
-  readonly budgetMonths = computed(() => moneyMonths(this.todos(), toISO(startOfToday()).slice(0, 7)));
+  readonly budgetMonths = computed(() => moneyMonths(this.todos(), toISO(startOfToday()), this.budgetStartDay()));
   toggleBudgetMonth(month: string): void {
     const d = this.budgetDialog();
     if (!d) return;

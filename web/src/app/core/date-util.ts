@@ -13,6 +13,9 @@ const monthDay = (d: Date, lang: Lang) =>
 const weekday = (d: Date, lang: Lang) =>
   new Intl.DateTimeFormat(localeOf(lang), { weekday: 'long' }).format(d);
 
+/** A day as "Nov 3". */
+export const fmtDay = (d: Date, lang: Lang): string => monthDay(d, lang);
+
 /** A yyyy-MM month as "Nov 2026". */
 export const fmtMonth = (month: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), { month: 'short', year: 'numeric' }).format(parseISO(month + '-01'));

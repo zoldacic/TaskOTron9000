@@ -77,6 +77,16 @@ public class BudgetPaceTests
         Assert.Equal(-200m, Run("2026-12-10", [P(-300m, "home", "food")], from: "2026-12-10", to: "2026-12-20")["food"].Expected);
     }
 
+    [Fact]
+    public void A_bill_drawn_after_the_turn_of_the_month_is_expected_late()
+    {
+        ReportTask[] bills = [T("2026-10-30", -100m, "home", "gym"), T("2026-12-01", -100m, "home", "gym")];
+        decimal At(string today) => Run(today, [P(-100m, "home", "gym")], from: "2026-12-03", to: "2027-01-02", now: bills)["gym"].Expected;
+        Assert.Equal(0m, At("2026-12-29"));
+        Assert.Equal(-50m, At("2026-12-30"));
+        Assert.Equal(-100m, At("2027-01-01"));
+    }
+
     [Theory]
     [InlineData("2026-11-30", false)]
     [InlineData("2026-12-01", true)]

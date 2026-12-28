@@ -48,7 +48,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                       (click)="store.setBudgetCompareMode('sub')">{{ store.t('budget.bySub') }}</button>
             </div>
           </div>
-          <p class="hint">{{ store.t('budget.vsActualHint') }}@if (b.baselineMonths.length) { {{ store.t('budget.usualBasis', { months: monthList(b.baselineMonths) }) }}}</p>
+          <p class="hint">{{ store.t('budget.vsActualHint') }}@if (b.baselineMonths.length) { {{ store.t('budget.usualBasis', { months: monthList(b.baselineMonths) }) }} @if (startDay(b.from) > 1) { {{ store.t('budget.monthsFrom', { day: startDay(b.from) }) }} }}</p>
 
           @if (store.budgetCompare(); as c) {
             @if (c.today && c.rows.length) {
@@ -280,6 +280,8 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
     }
     return i.mainId ? this.store.mainName(i.mainId) : this.store.t('budget.noCategory');
   }
+
+  startDay(from: string): number { return Number(from.slice(8)); }
 
   monthList(months: string[]): string {
     return months.map((m) => fmtMonth(m, this.i18n.lang())).join(', ');

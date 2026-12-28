@@ -3,6 +3,7 @@
 // live preview honest in the meantime.
 
 import { BudgetBaseline, BudgetItem, BudgetItemWrite, Todo } from '../models';
+import { toISO } from './date-util';
 
 /** A suggested amount (unsigned) as someone would plan it: to the nearest 10, 50 from 100 or 100 from 1,000. */
 export function roundForPlan(n: number): number {
@@ -22,11 +23,25 @@ export interface BudgetLine {
   edited: boolean; // changed by hand, so new months don't overwrite it
 }
 
-/** Months up to and including `thisMonth` that have money in them, newest first. */
-export function moneyMonths(todos: readonly Todo[], thisMonth: string): { month: string; count: number }[] {
+/** New budgets run from the 3rd: bills due at the end of a month may be drawn on the 1st or 2nd of the next. */
+export const BUDGET_START_DAY = 3;
+
+/**
+ * The yyyy-MM budget month a date falls in, when months start on `startDay` instead of the 1st: from
+ * the 3rd, 2026-11 is 3 November to 2 December. Mirrors the server's BudgetMonth.
+ */
+export function budgetMonthOf(iso: string, startDay: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const start = Math.min(startDay, new Date(y, m, 0).getDate());
+  return d >= start ? iso.slice(0, 7) : toISO(new Date(y, m - 2, 1)).slice(0, 7);
+}
+
+/** Budget months up to and including today's that have money in them, newest first. */
+export function moneyMonths(todos: readonly Todo[], today: string, startDay: number): { month: string; count: number }[] {
+  const thisMonth = budgetMonthOf(today, startDay);
   const counts = new Map<string, number>();
   for (const t of todos) {
-    const m = t.amount !== null && t.due ? t.due.slice(0, 7) : null;
+    const m = t.amount !== null && t.due ? budgetMonthOf(t.due, startDay) : null;
     if (m && m <= thisMonth) counts.set(m, (counts.get(m) ?? 0) + 1);
   }
   return [...counts].map(([month, count]) => ({ month, count })).sort((a, b) => b.month.localeCompare(a.month));
