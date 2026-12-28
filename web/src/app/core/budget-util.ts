@@ -5,10 +5,9 @@
 import { BudgetBaseline, BudgetCompareRow, BudgetItem, BudgetItemWrite, Todo } from '../models';
 import { toISO } from './date-util';
 
-/** A suggested amount (unsigned) as someone would plan it: to the nearest 10, 50 from 100 or 100 from 1,000. */
+/** A suggested amount (unsigned) as someone would plan it: to the nearest 100, and at least 100 so no line becomes nothing. */
 export function roundForPlan(n: number): number {
-  const step = n >= 1000 ? 100 : n >= 100 ? 50 : 10;
-  return Math.max(step, Math.round(n / step) * step);
+  return Math.max(100, Math.round(n / 100) * 100);
 }
 
 /** One suggested line in the budget dialog. The amount is typed without a sign: `income` says which. */

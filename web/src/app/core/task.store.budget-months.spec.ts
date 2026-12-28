@@ -73,7 +73,7 @@ describe('TaskStore budget from earlier months', () => {
   });
 
   it('rounds suggestions to amounts someone would plan', () => {
-    expect([3, 76.67, 102.67, 412.67, 2377.67, 19294.25].map(roundForPlan)).toEqual([10, 80, 100, 400, 2400, 19300]);
+    expect([3, 76.67, 102.67, 412.67, 2377.67, 19294.25].map(roundForPlan)).toEqual([100, 100, 100, 400, 2400, 19300]);
   });
 
   it('keeps the rounded means as the budget when nothing is changed', async () => {
@@ -124,7 +124,7 @@ describe('TaskStore budget from earlier months', () => {
     await answer({ months: 1, lines: [{ mainId: 'home', subId: 'food', amount: -2 }, { mainId: 'home', subId: null, amount: -7 }] });
     await answer(baseline, 1); // the older request answers last
     expect(line('home|food').amountStr).toBe('1');
-    expect(line('home|').amountStr).toBe('10');
+    expect(line('home|').amountStr).toBe('100');
     expect(store.budgetSuggesting()).toBe(false);
   });
 
