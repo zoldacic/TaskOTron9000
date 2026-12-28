@@ -3,6 +3,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtMoney } from '../../core/money-util';
+import { fmtMonth } from '../../core/date-util';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { BudgetCompareRow, BudgetItem } from '../../models';
 import { UNCATEGORIZED } from '../../core/report-drill';
 
@@ -35,8 +37,68 @@ import { UNCATEGORIZED } from '../../core/report-drill';
           <div class="stat"><span class="kicker">{{ store.t('budget.plannedNet') }}</span><span class="fig" [class.in]="store.budgetPlannedTotal() >= 0" [class.out]="store.budgetPlannedTotal() < 0">{{ fmt(store.budgetPlannedTotal()) }}</span></div>
         </section>
 
-        <!-- items -->
+        <!-- planned vs actual -->
         <section class="block rule-2">
+          <div class="block-head">
+            <div class="kicker">{{ store.t('budget.vsActual') }}</div>
+            <div class="seg">
+              <button class="seg-opt" [class.active]="store.budgetCompareMode() === 'main'"
+                      (click)="store.setBudgetCompareMode('main')">{{ store.t('budget.byMain') }}</button>
+              <button class="seg-opt" [class.active]="store.budgetCompareMode() === 'sub'"
+                      (click)="store.setBudgetCompareMode('sub')">{{ store.t('budget.bySub') }}</button>
+            </div>
+          </div>
+          <p class="hint">{{ store.t('budget.vsActualHint') }}@if (b.baselineMonths.length) { {{ store.t('budget.usualBasis', { months: monthList(b.baselineMonths) }) }}}</p>
+
+          @if (store.budgetCompare(); as c) {
+            @if (c.rows.length === 0) {
+              <p class="empty-line">{{ store.t('budget.compareEmpty') }}</p>
+            } @else {
+              <div class="table-wrap om-scroll">
+                <table class="grid compare">
+                  <thead>
+                    <tr>
+                      <th>{{ store.t('budget.col.category') }}</th>
+                      <th class="num">{{ store.t('budget.col.planned') }}</th>
+                      <th class="num">{{ store.t('budget.col.actual') }}</th>
+                      <th class="num">{{ store.t('budget.col.diff') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of c.rows; track r.id) {
+                      <tr>
+                        <td>
+                          {{ rowName(r) }}
+                          @if (rowMain(r); as m) { <span class="row-main">{{ m }}</span> }
+                        </td>
+                        <td class="num">
+                          {{ fmt(r.planned) }}
+                          @if (r.usual !== null) { <span class="pricing">{{ store.t('budget.usual', { amount: fmt(r.usual) }) }}</span> }
+                        </td>
+                        <td class="num">{{ fmt(r.actual) }}</td>
+                        <td class="num">
+                          <span [class.in]="r.diff > 0" [class.out]="r.diff < 0">{{ fmt(r.diff) }}</span>
+                          <span class="verdict">{{ verdict(r) }}</span>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>{{ store.t('budget.total') }}</td>
+                      <td class="num">{{ fmt(c.planned) }}</td>
+                      <td class="num">{{ fmt(c.actual) }}</td>
+                      <td class="num" [class.in]="c.diff > 0" [class.out]="c.diff < 0">{{ fmt(c.diff) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            }
+          }
+        </section>
+
+        <!-- items -->
+        <section class="block">
           <div class="block-head">
             <div class="kicker">{{ store.t('budget.col.item') }}</div>
             <button class="btn btn-secondary add" (click)="store.openNewBudgetItem()">
@@ -48,6 +110,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
             <div class="empty">
               <h2>{{ store.t('budget.noItems.title') }}</h2>
               <p>{{ store.t('budget.noItems.body') }}</p>
+              <button class="btn btn-primary fill" (click)="store.openEditBudget(b.id)">{{ store.t('budget.fillFromMonths') }}</button>
             </div>
           } @else {
             <div class="table-wrap om-scroll">
@@ -100,60 +163,6 @@ import { UNCATEGORIZED } from '../../core/report-drill';
             </div>
           }
         </section>
-
-        <!-- planned vs actual -->
-        <section class="block">
-          <div class="block-head">
-            <div class="kicker">{{ store.t('budget.vsActual') }}</div>
-            <div class="seg">
-              <button class="seg-opt" [class.active]="store.budgetCompareMode() === 'main'"
-                      (click)="store.setBudgetCompareMode('main')">{{ store.t('budget.byMain') }}</button>
-              <button class="seg-opt" [class.active]="store.budgetCompareMode() === 'sub'"
-                      (click)="store.setBudgetCompareMode('sub')">{{ store.t('budget.bySub') }}</button>
-            </div>
-          </div>
-          <p class="hint">{{ store.t('budget.vsActualHint') }}</p>
-
-          @if (store.budgetCompare(); as c) {
-            @if (c.rows.length === 0) {
-              <p class="empty-line">{{ store.t('budget.compareEmpty') }}</p>
-            } @else {
-              <div class="table-wrap om-scroll">
-                <table class="grid">
-                  <thead>
-                    <tr>
-                      <th>{{ store.t('budget.col.category') }}</th>
-                      <th class="num">{{ store.t('budget.col.planned') }}</th>
-                      <th class="num">{{ store.t('budget.col.actual') }}</th>
-                      <th class="num">{{ store.t('budget.col.diff') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (r of c.rows; track r.id) {
-                      <tr>
-                        <td>{{ rowName(r) }}</td>
-                        <td class="num">{{ fmt(r.planned) }}</td>
-                        <td class="num">{{ fmt(r.actual) }}</td>
-                        <td class="num">
-                          <span [class.in]="r.diff > 0" [class.out]="r.diff < 0">{{ fmt(r.diff) }}</span>
-                          <span class="verdict">{{ verdict(r.diff) }}</span>
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td>{{ store.t('budget.total') }}</td>
-                      <td class="num">{{ fmt(c.planned) }}</td>
-                      <td class="num">{{ fmt(c.actual) }}</td>
-                      <td class="num" [class.in]="c.diff > 0" [class.out]="c.diff < 0">{{ fmt(c.diff) }}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            }
-          }
-        </section>
       } @else if (store.budgetError(); as e) {
         <p class="load-error">{{ e }}</p>
       }
@@ -201,11 +210,13 @@ import { UNCATEGORIZED } from '../../core/report-drill';
     .cat { color: var(--muted-strong); }
     .pricing { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
     .verdict { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .row-main { margin-left: 6px; font-size: 12px; color: var(--muted-strong); }
     .in { color: var(--color-income); }
     .out { color: var(--color-danger); }
     .empty { max-width: 520px; }
     .empty h2 { font-size: 16px; margin: 0 0 8px; }
     .empty p { color: var(--muted-strong); line-height: 1.5; margin: 0; }
+    .fill { margin-top: 14px; }
     .empty-line, .load-error { color: var(--muted-strong); font-size: 13px; }
     .load-error { padding: 24px; color: var(--color-danger); }
 
@@ -215,12 +226,21 @@ import { UNCATEGORIZED } from '../../core/report-drill';
       .stats { padding: 0 16px 16px; }
       .block { padding: 16px; }
       .block-head { flex-wrap: wrap; }
+      /* The category gets a line of its own, so all three figures fit without scrolling sideways. */
+      .compare, .compare thead, .compare tbody, .compare tfoot { display: block; }
+      .compare tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px 0; border-bottom: 1px solid var(--color-divider); }
+      .compare tfoot tr { border-bottom: 0; border-top: 2px solid var(--color-divider); }
+      .compare th, .compare td, .compare tfoot td { padding: 2px 0; border: 0; }
+      .compare tr > :first-child { grid-column: 1 / -1; font-weight: 700; }
+      .compare thead th:first-child { display: none; }
+      .compare .num { font-size: 12px; }
     }
   `],
 })
 export class BudgetDetailComponent implements OnInit, OnDestroy {
   store = inject(TaskStore);
   private router = inject(Router);
+  private i18n = inject(I18nService);
   private route = inject(ActivatedRoute);
 
   ngOnInit(): void {
@@ -231,22 +251,37 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
 
   fmt(n: number): string { return fmtMoney(n); }
 
-  /** An item's category: its subs when it has any, else its main, else nothing. */
+  /** An item's category: its main and any subs, or nothing. */
   catLabel(i: BudgetItem): string {
     if (i.catIds.length) {
-      return i.catIds.map((id) => this.store.subName(id)).join(', ');
+      const subs = i.catIds.map((id) => this.store.subName(id)).join(', ');
+      return i.mainId ? `${this.store.mainName(i.mainId)} · ${subs}` : subs;
     }
     return i.mainId ? this.store.mainName(i.mainId) : this.store.t('budget.noCategory');
+  }
+
+  monthList(months: string[]): string {
+    return months.map((m) => fmtMonth(m, this.i18n.lang())).join(', ');
   }
 
   rowName(r: BudgetCompareRow): string {
     return r.id === UNCATEGORIZED ? this.store.t('budget.uncategorized') : r.name;
   }
 
+  /** The main a sub-category row belongs to: several mains can have a sub of the same name. */
+  rowMain(r: BudgetCompareRow): string | null {
+    const main = this.store.budgetCompareMode() === 'sub' ? this.store.mainOfSub(r.id) : null;
+    return main ? this.store.mainName(main) : null;
+  }
+
   /** Plain-language read on the difference; the sign alone is easy to misread. */
-  verdict(diff: number): string {
-    if (diff === 0) return this.store.t('budget.onPlan');
-    return this.store.t(diff < 0 ? 'budget.over' : 'budget.under');
+  verdict(r: BudgetCompareRow): string {
+    if (r.diff === 0) return this.store.t('budget.onPlan');
+    // Income short of the plan is not "over" it, though the difference is negative too.
+    if (r.planned > 0 || (r.planned === 0 && r.actual > 0)) {
+      return this.store.t(r.diff < 0 ? 'budget.incomeBelow' : 'budget.incomeAbove');
+    }
+    return this.store.t(r.diff < 0 ? 'budget.over' : 'budget.under');
   }
 
   remove(id: string): void {

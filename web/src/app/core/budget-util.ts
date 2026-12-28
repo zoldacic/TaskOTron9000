@@ -2,11 +2,63 @@
 // BudgetEndpoints.ResolveAmount — the server has the final word, this keeps the dialog's
 // live preview honest in the meantime.
 
-import { BudgetItem } from '../models';
+import { BudgetBaseline, BudgetItem, BudgetItemWrite, Todo } from '../models';
+
+/** One suggested line in the budget dialog. The amount is typed without a sign: `income` says which. */
+export interface BudgetLine {
+  key: string;
+  mainId: string | null;
+  subId: string | null;
+  income: boolean;
+  mean: number; // signed, what the chosen months come to
+  amountStr: string;
+  on: boolean; // goes into the budget
+  edited: boolean; // changed by hand, so new months don't overwrite it
+}
+
+/** Months up to and including `thisMonth` that have money in them, newest first. */
+export function moneyMonths(todos: readonly Todo[], thisMonth: string): { month: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const t of todos) {
+    const m = t.amount !== null && t.due ? t.due.slice(0, 7) : null;
+    if (m && m <= thisMonth) counts.set(m, (counts.get(m) ?? 0) + 1);
+  }
+  return [...counts].map(([month, count]) => ({ month, count })).sort((a, b) => b.month.localeCompare(a.month));
+}
+
+/** The suggestion as editable lines, largest first; lines already changed by hand keep the change. */
+export function toBudgetLines(baseline: BudgetBaseline, before: readonly BudgetLine[]): BudgetLine[] {
+  return baseline.lines
+    .map((l): BudgetLine => {
+      const key = `${l.mainId ?? ''}|${l.subId ?? ''}`;
+      const income = l.amount > 0;
+      const old = before.find((b) => b.key === key && b.income === income && b.edited);
+      return {
+        key, mainId: l.mainId, subId: l.subId, income, mean: l.amount,
+        amountStr: old?.amountStr ?? String(Math.abs(l.amount)), on: old?.on ?? true, edited: !!old,
+      };
+    })
+    .sort((a, b) => Math.abs(b.mean) - Math.abs(a.mean));
+}
+
+/** A line's signed amount; null when what is typed isn't a number. */
+export function lineAmount(l: BudgetLine): number | null {
+  const n = parseNum(l.amountStr);
+  return n === null ? null : round2(l.income ? Math.abs(n) : -Math.abs(n));
+}
+
+/** The lines that go into the budget. Zero is kept: planning to spend nothing is a plan. */
+export function linesToItems(lines: readonly BudgetLine[], title: (l: BudgetLine) => string): BudgetItemWrite[] {
+  return lines.filter((l) => l.on && lineAmount(l) !== null).map((l) => ({
+    title: title(l), amount: lineAmount(l)! + 0, quantity: null, unitPrice: null,
+    mainId: l.mainId, catIds: l.subId ? [l.subId] : [], note: null,
+  }));
+}
 
 /** Parse a free-typed amount field; blank or unparseable → null. */
 export function parseNum(s: string): number | null {
-  const t = s.trim();
+  // As typed in Sweden: 1 234,50, and a real minus sign.
+  const t = s.replace(/\s/g, '').replace(',', '.').replace('−', '-');
   if (t === '') return null;
   const n = parseFloat(t);
   return Number.isNaN(n) ? null : n;

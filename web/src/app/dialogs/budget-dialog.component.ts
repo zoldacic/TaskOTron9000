@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TaskStore } from '../core/task.store';
 import { DateInputComponent } from '../shared/date-input.component';
+import { I18nService } from '../core/i18n/i18n.service';
+import { BudgetLine, lineAmount, round2 } from '../core/budget-util';
+import { fmtMonth, startOfToday, toISO } from '../core/date-util';
+import { fmtMoney } from '../core/money-util';
 
 @Component({
   selector: 'app-budget-dialog',
@@ -35,6 +39,67 @@ import { DateInputComponent } from '../shared/date-input.component';
           @if (d.from && d.to && d.from > d.to) {
             <p class="err">{{ store.t('dialog.budget.rangeError') }}</p>
           }
+          <div class="field mt">
+            <span class="kicker">{{ store.t('dialog.budget.months') }}</span>
+            @if (store.budgetMonths().length) {
+              <p class="hint top">{{ store.t(d.lines ? 'dialog.budget.monthsHint' : 'dialog.budget.monthsHintFilled') }}</p>
+              <div class="chips">
+                @for (m of store.budgetMonths(); track m.month) {
+                  <button type="button" class="chip" [class.on]="d.months.includes(m.month)"
+                          [attr.aria-pressed]="d.months.includes(m.month)"
+                          [title]="store.t('dialog.budget.monthCount', { count: m.count })"
+                          (click)="store.toggleBudgetMonth(m.month)">{{ monthLabel(m.month) }}</button>
+                }
+              </div>
+            } @else {
+              <p class="hint top">{{ store.t('dialog.budget.monthsNone') }}</p>
+            }
+          </div>
+
+          @if (d.lines && d.months.length) {
+            <div class="mt">
+              <span class="kicker">{{ store.t('dialog.budget.lines') }}</span>
+              @if (d.lines.length) {
+                <p class="hint top">
+                  {{ store.t('dialog.budget.linesHint') }}
+                  @if (store.budgetSuggestMonths() !== 1) {
+                    {{ store.t('dialog.budget.scale', { count: round(store.budgetSuggestMonths()) }) }}
+                  }
+                </p>
+                @for (sec of sections(); track sec.income) {
+                  <div class="sec">
+                    <span>{{ store.t(sec.income ? 'dialog.budget.in' : 'dialog.budget.out') }}</span>
+                    <span class="sum" [class.in]="sec.income" [class.out]="!sec.income">{{ fmt(sec.total) }}</span>
+                  </div>
+                  @for (l of sec.lines; track l.key) {
+                    <div class="line" [class.off]="!l.on">
+                      <label class="pick">
+                        <input type="checkbox" [checked]="l.on" [attr.aria-label]="store.t('dialog.budget.includeLine', { name: store.budgetLineName(l) })"
+                               (change)="store.updateBudgetLine(l.key, { on: !l.on })">
+                        <span class="what">
+                          <span class="name">{{ store.budgetLineName(l) }}</span>
+                          <span class="mean">
+                            @if (l.subId && l.mainId) { {{ store.mainName(l.mainId) }} · }
+                            {{ store.t('dialog.budget.mean', { amount: fmt(l.mean) }) }}
+                          </span>
+                        </span>
+                      </label>
+                      <input class="input amount" inputmode="decimal" [value]="l.amountStr" [disabled]="!l.on"
+                             [class.bad]="l.on && amount(l) === null"
+                             [attr.aria-label]="store.t('dialog.budget.lineAmount', { name: store.budgetLineName(l) })"
+                             (input)="store.updateBudgetLine(l.key, { amountStr: value($event) })">
+                    </div>
+                  }
+                }
+                <div class="sec net">
+                  <span>{{ store.t('dialog.budget.net') }}</span>
+                  <span class="sum" [class.in]="net() >= 0" [class.out]="net() < 0">{{ fmt(net()) }}</span>
+                </div>
+              } @else {
+                <p class="hint top">{{ store.t(store.budgetSuggesting() ? 'dialog.budget.suggesting' : 'dialog.budget.suggestEmpty') }}</p>
+              }
+            </div>
+          }
           @if (store.budgetError(); as e) { <p class="err">{{ e }}</p> }
 
           <div class="dialog-actions">
@@ -47,7 +112,34 @@ import { DateInputComponent } from '../shared/date-input.component';
     }
   `,
   styles: [`
-    .narrow { width: 420px; }
+    .narrow { width: 520px; max-height: 90vh; overflow-y: auto; }
+    .dialog-actions {
+      position: sticky;
+      bottom: calc(-1 * var(--space-6));
+      margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+      padding: var(--space-4) var(--space-6);
+      background: var(--color-surface);
+      border-top: 1px solid var(--color-divider);
+    }
+    .hint.top { margin: 4px 0 10px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chips .chip { min-height: 34px; }
+    .sec { display: flex; justify-content: space-between; padding: 12px 0 6px; font-weight: 700; font-size: 13px;
+           border-bottom: 2px solid var(--color-divider); }
+    .sec.net { border-bottom: 0; }
+    .sum { font-family: var(--font-mono); }
+    .sum.in { color: var(--color-income); }
+    .sum.out { color: var(--color-danger); }
+    .line { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-divider); }
+    .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+    .pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--color-accent); }
+    .what { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .name { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+    .mean { font-size: 12px; color: var(--muted-strong); }
+    .line.off .what { opacity: 0.55; }
+    .amount { flex: none; width: 120px; text-align: right; font-family: var(--font-mono); }
+    .amount:disabled { opacity: 0.4; }
+    .amount.bad { border-color: var(--color-danger); }
     .mt { margin-top: var(--space-4); }
     .range { display: flex; gap: 12px; }
     .range .field { flex: 1; min-width: 0; }
@@ -55,6 +147,8 @@ import { DateInputComponent } from '../shared/date-input.component';
     /* Native date inputs won't shrink below their picker width, so stack them on phones. */
     @media (max-width: 640px) {
       .narrow { padding: var(--space-4); }
+      .dialog-actions { bottom: calc(-1 * var(--space-4)); margin: var(--space-6) calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-4); }
+      .amount { width: 104px; }
       .range { flex-direction: column; }
     }
     .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted-strong); line-height: 1.45; }
@@ -64,6 +158,29 @@ import { DateInputComponent } from '../shared/date-input.component';
 export class BudgetDialogComponent {
   store = inject(TaskStore);
   private router = inject(Router);
+  private i18n = inject(I18nService);
+  fmt = fmtMoney;
+  round = round2;
+  amount = lineAmount;
+
+  /** Spending first, then income, each with the total of its ticked lines. */
+  readonly sections = computed(() => {
+    const lines = this.store.budgetDialog()?.lines ?? [];
+    return [false, true].map((income) => {
+      const own = lines.filter((l) => l.income === income);
+      return { income, lines: own, total: this.sum(own) };
+    }).filter((s) => s.lines.length);
+  });
+  readonly net = computed(() => this.sum(this.store.budgetDialog()?.lines ?? []));
+  private sum(lines: readonly BudgetLine[]): number {
+    return round2(lines.reduce((s, l) => s + (l.on ? lineAmount(l) ?? 0 : 0), 0));
+  }
+
+  /** "Nov 2026"; the month we are in is marked as not finished. */
+  monthLabel(month: string): string {
+    const label = fmtMonth(month, this.i18n.lang());
+    return month === toISO(startOfToday()).slice(0, 7) ? this.store.t('dialog.budget.monthSoFar', { month: label }) : label;
+  }
 
   value(e: Event): string { return (e.target as HTMLInputElement).value; }
   patch(p: Parameters<TaskStore['updateBudgetDialog']>[0]): void { this.store.updateBudgetDialog(p); }

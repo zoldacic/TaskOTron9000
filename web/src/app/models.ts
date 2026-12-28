@@ -115,6 +115,7 @@ export interface BudgetSummary {
   to: string; // ISO yyyy-MM-dd
   itemCount: number;
   plannedTotal: number;
+  baselineMonths: string[]; // yyyy-MM, the earlier months it is measured against
 }
 
 export interface BudgetItem {
@@ -135,12 +136,21 @@ export interface Budget {
   from: string;
   to: string;
   items: BudgetItem[];
+  baselineMonths: string[];
 }
 
 export interface BudgetWrite {
   name: string;
   from: string;
   to: string;
+  baselineMonths: string[];
+  items?: BudgetItemWrite[]; // only for a budget that has none yet
+}
+
+/** What earlier months come to over a budget's period, per main and first sub. */
+export interface BudgetBaseline {
+  months: number; // how many months the period covers
+  lines: { mainId: string | null; subId: string | null; amount: number }[];
 }
 
 /** Amount is ignored by the server when quantity and unitPrice are both set. */
@@ -160,6 +170,7 @@ export interface BudgetCompareRow {
   planned: number;
   actual: number;
   diff: number; // actual − planned: negative = over the plan, positive = under it
+  usual: number | null; // what the budget’s earlier months come to; null when it has none
 }
 
 export interface BudgetCompare {

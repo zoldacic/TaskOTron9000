@@ -21,9 +21,25 @@ public static class BudgetEndpoints
                     b.Id, b.Name,
                     b.From.ToString("yyyy-MM-dd"), b.To.ToString("yyyy-MM-dd"),
                     b.Items.Count,
-                    b.Items.Sum(i => (decimal?)i.Amount) ?? 0m))
+                    b.Items.Sum(i => (decimal?)i.Amount) ?? 0m,
+                    Mapping.SplitMonths(b.BaselineMonths)))
                 .ToListAsync();
             return Results.Ok(budgets);
+        });
+
+        // GET /api/budgets/baseline?months=2026-10,2026-11&from=YYYY-MM-DD&to=YYYY-MM-DD
+        // A suggested budget: the mean of those months, scaled to the period. Nothing is saved.
+        g.MapGet("/baseline", async (AppDbContext db, string? months, string? from, string? to) =>
+        {
+            var f = Mapping.ParseDate(from);
+            var t = Mapping.ParseDate(to);
+            if (f is null || t is null || f > t) return Results.BadRequest("A valid from and to date are required.");
+            var chosen = BudgetBaseline.ParseMonths((months ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+            if (chosen is null) return Results.BadRequest("Months must be yyyy-MM.");
+            var lines = BudgetBaseline.Build(await LoadTasks(db), chosen, f.Value, t.Value);
+            return Results.Ok(new BudgetBaselineDto(
+                BudgetBaseline.MonthsIn(f.Value, t.Value),
+                lines.Select(l => new BudgetBaselineLineDto(l.MainId, l.SubId, l.Amount)).ToList()));
         });
 
         g.MapGet("/{id}", async (string id, AppDbContext db) =>
@@ -39,9 +55,11 @@ public static class BudgetEndpoints
         {
             if (Validate(dto, out var name, out var from, out var to) is string err)
                 return Results.BadRequest(err);
+            if (await ValidateItems(db, dto.Items) is string itemErr) return Results.BadRequest(itemErr);
             // Names are not unique: two plans may legitimately share one (different ranges).
             var id = await UniqueId(db, "bg", async gid => await db.Budgets.AnyAsync(b => b.Id == gid));
-            var b = new Budget { Id = id, Name = name, From = from, To = to };
+            var b = new Budget { Id = id, Name = name, From = from, To = to, BaselineMonths = JoinMonths(dto.BaselineMonths) };
+            await AddItems(db, b, dto.Items);
             db.Budgets.Add(b);
             await db.SaveChangesAsync();
             return Results.Created($"/api/budgets/{b.Id}", b.ToDto());
@@ -54,7 +72,12 @@ public static class BudgetEndpoints
             if (b is null) return Results.NotFound();
             if (Validate(dto, out var name, out var from, out var to) is string err)
                 return Results.BadRequest(err);
+            if (dto.Items is { Count: > 0 } && b.Items.Count > 0)
+                return Results.BadRequest("This budget already has items.");
+            if (await ValidateItems(db, dto.Items) is string itemErr) return Results.BadRequest(itemErr);
 
+            if (dto.BaselineMonths is not null) b.BaselineMonths = JoinMonths(dto.BaselineMonths);
+            await AddItems(db, b, dto.Items);
             b.Name = name;
             b.From = from;
             b.To = to;
@@ -81,18 +104,8 @@ public static class BudgetEndpoints
 
             var maxOrder = await db.BudgetItems.Where(i => i.BudgetId == id)
                 .MaxAsync(i => (int?)i.SortOrder) ?? -1;
-            var item = new BudgetItem
-            {
-                BudgetId = id,
-                Title = dto.Title.Trim(),
-                Amount = ResolveAmount(dto),
-                Quantity = dto.Quantity,
-                UnitPrice = dto.UnitPrice,
-                MainId = string.IsNullOrEmpty(dto.MainId) ? null : dto.MainId,
-                Note = NormalizeNote(dto.Note),
-                Categories = await LoadSubs(db, dto.CatIds),
-                SortOrder = maxOrder + 1,
-            };
+            var item = await NewItem(db, dto, maxOrder + 1);
+            item.BudgetId = id;
             db.BudgetItems.Add(item);
             await db.SaveChangesAsync();
             return Results.Created($"/api/budgets/{id}/items/{item.Id}", item.ToDto());
@@ -145,15 +158,12 @@ public static class BudgetEndpoints
             // Insertion order (no OrderBy) mirrors the report endpoint's category ordering.
             var mains = await db.Mains.AsNoTracking().ToListAsync();
             var subs = await db.Subs.AsNoTracking().ToListAsync();
-            var todos = await db.Todos.Include(t => t.Categories).AsNoTracking().ToListAsync();
+            var tasks = await LoadTasks(db);
 
             var reportMains = mains
                 .Select(m => new ReportMain(m.Id, m.Name, subs.Where(s => s.MainId == m.Id).Select(s => s.Id).ToList()))
                 .ToList();
             var reportSubs = subs.Select(s => new ReportSub(s.Id, s.Name, s.MainId)).ToList();
-            var tasks = todos
-                .Select(t => new ReportTask(t.Due, t.Amount, t.MainId, t.Categories.Select(c => c.Id).ToList()))
-                .ToList();
 
             var actuals = ReportBuilder.Build(
                 tasks, budget.From, budget.To, repSel: null, groupBy, reportMains, reportSubs);
@@ -165,9 +175,16 @@ public static class BudgetEndpoints
 
             var r = BudgetComparison.Build(planned, actuals, groupBy, reportMains, reportSubs);
 
+            // What the budget's earlier months come to, keyed like the rows.
+            var months = Mapping.SplitMonths(budget.BaselineMonths);
+            var usual = BudgetBaseline.Build(tasks, months, budget.From, budget.To)
+                .GroupBy(l => (groupBy == "sub" ? l.SubId : l.MainId) ?? ReportBuilder.Uncategorized)
+                .ToDictionary(x => x.Key, x => x.Sum(l => l.Amount));
+
             return Results.Ok(new BudgetCompareDto(
                 groupBy, r.Planned, r.Actual, r.Diff,
-                r.Rows.Select(x => new BudgetCompareRowDto(x.Id, x.Name, x.Planned, x.Actual, x.Diff)).ToList()));
+                r.Rows.Select(x => new BudgetCompareRowDto(x.Id, x.Name, x.Planned, x.Actual, x.Diff,
+                    months.Count > 0 ? usual.GetValueOrDefault(x.Id) : null)).ToList()));
         });
     }
 
@@ -182,10 +199,43 @@ public static class BudgetEndpoints
         var t = Mapping.ParseDate(dto.To);
         if (f is null || t is null) return "A from and to date are required.";
         if (f > t) return "The from date must not be after the to date.";
+        if (BudgetBaseline.ParseMonths(dto.BaselineMonths) is null) return "Months must be yyyy-MM.";
         from = f.Value;
         to = t.Value;
         return null;
     }
+
+    private static string? JoinMonths(List<string>? months) =>
+        BudgetBaseline.ParseMonths(months) is { Count: > 0 } m ? string.Join(',', m) : null;
+
+    private static async Task<List<ReportTask>> LoadTasks(AppDbContext db) =>
+        (await db.Todos.Include(t => t.Categories).AsNoTracking().ToListAsync())
+            .Select(t => new ReportTask(t.Due, t.Amount, t.MainId, t.Categories.Select(c => c.Id).ToList()))
+            .ToList();
+
+    private static async Task<string?> ValidateItems(AppDbContext db, List<BudgetItemWriteDto>? items)
+    {
+        foreach (var i in items ?? [])
+            if (await ValidateItem(db, i) is string err) return err;
+        return null;
+    }
+
+    private static async Task AddItems(AppDbContext db, Budget b, List<BudgetItemWriteDto>? items)
+    {
+        foreach (var i in items ?? []) b.Items.Add(await NewItem(db, i, b.Items.Count));
+    }
+
+    private static async Task<BudgetItem> NewItem(AppDbContext db, BudgetItemWriteDto dto, int sortOrder) => new()
+    {
+        Title = dto.Title.Trim(),
+        Amount = ResolveAmount(dto),
+        Quantity = dto.Quantity,
+        UnitPrice = dto.UnitPrice,
+        MainId = string.IsNullOrEmpty(dto.MainId) ? null : dto.MainId,
+        Note = NormalizeNote(dto.Note),
+        Categories = await LoadSubs(db, dto.CatIds),
+        SortOrder = sortOrder,
+    };
 
     private static async Task<string?> ValidateItem(AppDbContext db, BudgetItemWriteDto dto)
     {

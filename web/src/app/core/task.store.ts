@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Subject, firstValueFrom, takeUntil } from 'rxjs';
 import { ApiService } from './api.service';
 import {
-  AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary,
+  AskEvent, AskMessage, BankAccount, Budget, BudgetCompare, BudgetItemWrite, BudgetSummary, BudgetWrite,
   Categories, DateKind, ImportClaudeSuggestion, ImportCommitRow, Instance, Instances, ImportRow, Main, NewTaskDefault, Recurrence,
   Report, ReportCategory, ReportPeriod, ReportSettings, SavedQuery, SavedReport, Sub, TaskQuery, TitleAlias, TitleDefault, Todo,
 } from '../models';
@@ -18,7 +18,9 @@ import { aliasApplies, aliasSuggestion, findAlias } from './title-alias';
 import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
-import { itemAmount, parseNum, plannedIn, plannedOut, plannedTotal } from './budget-util';
+import {
+  BudgetLine, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
+} from './budget-util';
 import { toISO, addDays, startOfToday, diffDays, pastDayLabel } from './date-util';
 import { parseVoiceCommand } from './voice-command';
 import { addRepeatTime, nextRepeatAlarm } from './alarm-util';
@@ -94,6 +96,9 @@ export interface BudgetDraft {
   name: string;
   from: string; // ISO yyyy-MM-dd
   to: string;
+  months: string[]; // earlier months to measure against, yyyy-MM
+  /** Suggested lines to fill the budget with; null when it already has items. */
+  lines: BudgetLine[] | null;
 }
 export interface BudgetItemDraft {
   id: number | null;
@@ -246,6 +251,9 @@ export class TaskStore {
   readonly budgetDialog = signal<BudgetDraft | null>(null);
   readonly budgetItemDialog = signal<BudgetItemDraft | null>(null);
   readonly budgetError = signal<string | null>(null);
+  readonly budgetSuggesting = signal(false); // the chosen months are being worked out
+  readonly budgetSuggestMonths = signal(1); // how many months the period in the dialog covers
+  private budgetSuggestRun = 0;
 
   // ---- view state ----
   readonly filter = signal<Filter>('all');
@@ -678,29 +686,82 @@ export class TaskStore {
       name: '',
       from: toISO(new Date(now.getFullYear(), now.getMonth(), 1)),
       to: toISO(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+      months: [],
+      lines: [],
     });
+    void this.suggestBudget();
+  }
+  /** Months with money in them, to choose between in the budget dialog. */
+  readonly budgetMonths = computed(() => moneyMonths(this.todos(), toISO(startOfToday()).slice(0, 7)));
+  toggleBudgetMonth(month: string): void {
+    const d = this.budgetDialog();
+    if (!d) return;
+    const has = d.months.includes(month);
+    this.updateBudgetDialog({ months: has ? d.months.filter((m) => m !== month) : [...d.months, month].sort() });
+  }
+  updateBudgetLine(key: string, patch: { amountStr?: string; on?: boolean }): void {
+    const d = this.budgetDialog();
+    if (!d?.lines) return;
+    this.budgetDialog.set({ ...d, lines: d.lines.map((l) => (l.key === key ? { ...l, ...patch, edited: true } : l)) });
+  }
+  /** What a suggested line is called: its sub, else its main. */
+  budgetLineName(l: BudgetLine): string {
+    return l.subId ? this.subName(l.subId) : l.mainId ? this.mainName(l.mainId) : this.t('budget.uncategorized');
+  }
+  /** Works out the suggested lines from the chosen months and the period. */
+  private async suggestBudget(): Promise<void> {
+    const run = ++this.budgetSuggestRun; // an answer to an older choice is dropped
+    const d = this.budgetDialog();
+    this.budgetSuggesting.set(false);
+    if (!d?.lines) return;
+    if (!d.months.length || !d.from || !d.to || d.from > d.to) {
+      this.budgetDialog.set({ ...d, lines: [] });
+      return;
+    }
+    this.budgetSuggesting.set(true);
+    this.budgetError.set(null);
+    try {
+      const b = await firstValueFrom(this.api.getBudgetBaseline(d.months, d.from, d.to));
+      const now = this.budgetDialog();
+      if (run !== this.budgetSuggestRun || !now?.lines) return;
+      this.budgetSuggestMonths.set(b.months);
+      this.budgetDialog.set({ ...now, lines: toBudgetLines(b, now.lines) });
+    } catch {
+      if (run === this.budgetSuggestRun) this.budgetError.set(this.t('dialog.budget.suggestError'));
+    } finally {
+      if (run === this.budgetSuggestRun) this.budgetSuggesting.set(false);
+    }
   }
   openEditBudget(id: string): void {
     const active = this.activeBudget();
     const b = active?.id === id ? active : this.budgets().find((x) => x.id === id);
     if (!b) return;
     this.budgetError.set(null);
-    this.budgetDialog.set({ id: b.id, name: b.name, from: b.from, to: b.to });
+    const empty = ('items' in b ? b.items.length : b.itemCount) === 0;
+    this.budgetDialog.set({
+      id: b.id, name: b.name, from: b.from, to: b.to, months: [...b.baselineMonths], lines: empty ? [] : null,
+    });
+    void this.suggestBudget();
   }
   updateBudgetDialog(patch: Partial<BudgetDraft>): void {
     const d = this.budgetDialog();
-    if (d) this.budgetDialog.set({ ...d, ...patch });
+    if (!d) return;
+    this.budgetDialog.set({ ...d, ...patch });
+    if (patch.months || patch.from !== undefined || patch.to !== undefined) void this.suggestBudget();
   }
-  /** True while the draft can't be saved — blank name, missing or inverted range. */
+  /** True while the draft can't be saved — blank name, missing or inverted range, or bad lines. */
   budgetDraftInvalid(): boolean {
     const d = this.budgetDialog();
-    return !d || !d.name.trim() || !d.from || !d.to || d.from > d.to;
+    return !d || !d.name.trim() || !d.from || !d.to || d.from > d.to || this.budgetSuggesting()
+      || !!d.lines?.some((l) => l.on && lineAmount(l) === null);
   }
   /** Returns the saved budget's id, so a fresh one can be opened straight away. */
   async saveBudget(): Promise<string | null> {
     const d = this.budgetDialog();
     if (!d || this.budgetDraftInvalid()) return null;
-    const body = { name: d.name.trim(), from: d.from, to: d.to };
+    const body: BudgetWrite = { name: d.name.trim(), from: d.from, to: d.to, baselineMonths: d.months };
+    const items = linesToItems(d.lines ?? [], (l) => this.budgetLineName(l));
+    if (items.length) body.items = items;
     try {
       const saved = d.id == null
         ? await firstValueFrom(this.api.addBudget(body))

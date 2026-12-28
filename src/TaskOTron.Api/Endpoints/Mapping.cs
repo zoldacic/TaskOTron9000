@@ -41,7 +41,12 @@ internal static class Mapping
         b.Name,
         b.From.ToString("yyyy-MM-dd"),
         b.To.ToString("yyyy-MM-dd"),
-        b.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => i.ToDto()).ToList());
+        b.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => i.ToDto()).ToList(),
+        SplitMonths(b.BaselineMonths));
+
+    /// <summary>A budget's stored earlier months as a list; empty when it has none.</summary>
+    public static List<string> SplitMonths(string? months) =>
+        [.. (months ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)];
 
     /// <summary>Parse a local yyyy-MM-ddTHH:mm alarm time (seconds allowed, and dropped); blank/null → null.</summary>
     public static DateTime? ParseAlarm(string? iso)

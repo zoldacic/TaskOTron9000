@@ -15,5 +15,8 @@ public class Budget
     public DateOnly From { get; set; }
     public DateOnly To { get; set; }
 
+    // The earlier months the plan is measured against, "yyyy-MM" comma-separated; null = none.
+    public string? BaselineMonths { get; set; }
+
     public ICollection<BudgetItem> Items { get; set; } = new List<BudgetItem>();
 }

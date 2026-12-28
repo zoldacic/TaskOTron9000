@@ -3,7 +3,7 @@ import { HttpClient, HttpParameterCodec, HttpParams } from '@angular/common/http
 import { Observable } from 'rxjs';
 import { API_BASE } from './api-base';
 import {
-  AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetCompare, BudgetItem, BudgetItemWrite,
+  AskEvent, AskMessage, AskStatus, Backup, BankAccount, Budget, BudgetBaseline, BudgetCompare, BudgetItem, BudgetItemWrite,
   BudgetSummary, BudgetWrite, Categories, ImportClaudeSuggestion, ImportCommitRow, ImportRow, Main, NewTaskDefault,
   Report, ReportSettings, SavedQuery, SavedReport, Sub, TaskQuery, TitleAlias, TitleDefault, Todo, TodoWrite, Instances,
 } from '../models';
@@ -131,6 +131,10 @@ export class ApiService {
   }
   getBudget(id: string): Observable<Budget> {
     return this.http.get<Budget>(`${this.base}/api/budgets/${id}`);
+  }
+  getBudgetBaseline(months: string[], from: string, to: string): Observable<BudgetBaseline> {
+    const params = new HttpParams({ fromObject: { months: months.join(','), from, to } });
+    return this.http.get<BudgetBaseline>(`${this.base}/api/budgets/baseline`, { params });
   }
   addBudget(body: BudgetWrite): Observable<Budget> {
     return this.http.post<Budget>(`${this.base}/api/budgets`, body);

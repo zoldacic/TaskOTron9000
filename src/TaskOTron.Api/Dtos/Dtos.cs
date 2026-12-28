@@ -110,7 +110,8 @@ public record BudgetSummaryDto(
     string From,          // ISO yyyy-MM-dd
     string To,            // ISO yyyy-MM-dd
     int ItemCount,
-    decimal PlannedTotal);
+    decimal PlannedTotal,
+    List<string> BaselineMonths); // yyyy-MM, the earlier months it is measured against
 
 public record BudgetItemDto(
     int Id,
@@ -123,9 +124,18 @@ public record BudgetItemDto(
     string? Note,
     int SortOrder);
 
-public record BudgetDto(string Id, string Name, string From, string To, List<BudgetItemDto> Items);
+public record BudgetDto(string Id, string Name, string From, string To, List<BudgetItemDto> Items, List<string> BaselineMonths);
 
-public record BudgetWriteDto(string Name, string From, string To);
+/// <param name="BaselineMonths">yyyy-MM; null leaves an existing budget's months as they are.</param>
+/// <param name="Items">Lines to fill the budget with; only for one that has none yet.</param>
+public record BudgetWriteDto(
+    string Name, string From, string To,
+    List<string>? BaselineMonths = null, List<BudgetItemWriteDto>? Items = null);
+
+/// <summary>What the chosen months come to over the budget's period, per main and first sub.</summary>
+public record BudgetBaselineLineDto(string? MainId, string? SubId, decimal Amount);
+/// <param name="Months">How many months the period covers; the monthly mean is multiplied by it.</param>
+public record BudgetBaselineDto(decimal Months, List<BudgetBaselineLineDto> Lines);
 
 /// <summary>Amount is required unless both Quantity and UnitPrice are given, in which case
 /// the server computes it and ignores any Amount sent.</summary>
@@ -139,7 +149,8 @@ public record BudgetItemWriteDto(
     string? Note = null);
 
 /// <param name="Diff">Actual − Planned: negative = over the plan, positive = under it.</param>
-public record BudgetCompareRowDto(string Id, string Name, decimal Planned, decimal Actual, decimal Diff);
+/// <param name="Usual">What the budget's earlier months come to for this row; null when it has none.</param>
+public record BudgetCompareRowDto(string Id, string Name, decimal Planned, decimal Actual, decimal Diff, decimal? Usual = null);
 public record BudgetCompareDto(
     string GroupBy,       // "main" | "sub"
     decimal Planned,
