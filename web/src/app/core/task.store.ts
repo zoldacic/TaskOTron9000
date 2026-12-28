@@ -95,6 +95,11 @@ export interface ImportSplitDraft {
 export type ReportDrill = ReportCategory & {
   budget?: { from: string; to: string; mode: 'main' | 'sub'; row: BudgetCompareRow };
 };
+const BUDGET_VIEW_KEY = 'tot.budgetView';
+function readBudgetView(): 'numbers' | 'progress' {
+  try { return localStorage.getItem(BUDGET_VIEW_KEY) === 'progress' ? 'progress' : 'numbers'; } catch { return 'numbers'; }
+}
+
 export interface BudgetDraft {
   id: string | null;
   name: string;
@@ -253,6 +258,8 @@ export class TaskStore {
   readonly activeBudget = signal<Budget | null>(null);
   readonly budgetCompare = signal<BudgetCompare | null>(null);
   readonly budgetCompareMode = signal<'main' | 'sub'>('main');
+  /** Whether a budget's comparison is shown as figures or as bars; remembered on this device. */
+  readonly budgetView = signal<'numbers' | 'progress'>(readBudgetView());
   readonly budgetDialog = signal<BudgetDraft | null>(null);
   readonly budgetItemDialog = signal<BudgetItemDraft | null>(null);
   readonly budgetError = signal<string | null>(null);
@@ -674,6 +681,10 @@ export class TaskStore {
     if (!b) return;
     this.budgetCompare.set(
       await firstValueFrom(this.api.getBudgetComparison(b.id, this.budgetCompareMode())));
+  }
+  setBudgetView(view: 'numbers' | 'progress'): void {
+    this.budgetView.set(view);
+    try { localStorage.setItem(BUDGET_VIEW_KEY, view); } catch { /* storage may be unavailable */ }
   }
   setBudgetCompareMode(mode: 'main' | 'sub'): void {
     this.budgetCompareMode.set(mode);

@@ -3,7 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtWhole } from '../../core/money-util';
-import { groupByMain } from '../../core/budget-util';
+import { budgetProgress, groupByMain } from '../../core/budget-util';
 import { fmtMonth } from '../../core/date-util';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { BudgetCompareRow, BudgetItem } from '../../models';
@@ -42,21 +42,67 @@ import { UNCATEGORIZED } from '../../core/report-drill';
         <section class="block rule-2">
           <div class="block-head">
             <div class="kicker">{{ store.t('budget.vsActual') }}</div>
+            <div class="segs">
+            <div class="seg">
+              <button class="seg-opt" [class.active]="store.budgetView() === 'numbers'" [attr.aria-pressed]="store.budgetView() === 'numbers'"
+                      (click)="store.setBudgetView('numbers')">{{ store.t('budget.viewNumbers') }}</button>
+              <button class="seg-opt" [class.active]="store.budgetView() === 'progress'" [attr.aria-pressed]="store.budgetView() === 'progress'"
+                      (click)="store.setBudgetView('progress')">{{ store.t('budget.viewProgress') }}</button>
+            </div>
             <div class="seg">
               <button class="seg-opt" [class.active]="store.budgetCompareMode() === 'main'"
                       (click)="store.setBudgetCompareMode('main')">{{ store.t('budget.byMain') }}</button>
               <button class="seg-opt" [class.active]="store.budgetCompareMode() === 'sub'"
                       (click)="store.setBudgetCompareMode('sub')">{{ store.t('budget.bySub') }}</button>
             </div>
+            </div>
           </div>
-          <p class="hint">{{ store.t('budget.vsActualHint') }}@if (b.baselineMonths.length) { {{ store.t('budget.usualBasis', { months: monthList(b.baselineMonths) }) }} @if (startDay(b.from) > 1) { {{ store.t('budget.monthsFrom', { day: startDay(b.from) }) }} }}</p>
+          @if (store.budgetView() === 'numbers') {
+            <p class="hint">{{ store.t('budget.vsActualHint') }}@if (b.baselineMonths.length) { {{ store.t('budget.usualBasis', { months: monthList(b.baselineMonths) }) }} @if (startDay(b.from) > 1) { {{ store.t('budget.monthsFrom', { day: startDay(b.from) }) }} }}</p>
+          }
 
           @if (store.budgetCompare(); as c) {
-            @if (c.today && c.rows.length) {
+            @if (c.today && c.rows.length && store.budgetView() === 'numbers') {
               <p class="hint">{{ store.t(b.baselineMonths.length ? 'budget.paceHint' : 'budget.paceHintEven', { date: c.today }) }}</p>
             }
             @if (c.rows.length === 0) {
               <p class="empty-line">{{ store.t('budget.compareEmpty') }}</p>
+            } @else if (store.budgetView() === 'progress') {
+              <p class="hint">{{ store.t('budget.progressHint') }}
+                @if (c.today) { <span class="key"><span class="key-mark"></span>{{ store.t('budget.progressToday') }}</span> }
+              </p>
+              @for (x of bars(); track x.r.id) {
+                <div class="prog open-row">
+                  <div class="prog-line">
+                    <button type="button" class="row-open" (click)="store.openBudgetDrill(x.r)"
+                            [attr.aria-label]="store.t('report.showTransactions', { name: rowName(x.r) })">
+                      {{ rowName(x.r) }}
+                      @if (rowMain(x.r); as m) { <span class="row-main">{{ m }}</span> }
+                    </button>
+                    <span class="prog-num">
+                      @if (x.p) { {{ store.t('budget.progressOf', { actual: size(x.r.actual, x.r.planned), planned: size(x.r.planned, x.r.planned) }) }} }
+                      @else { {{ fmt(x.r.actual) }} }
+                    </span>
+                  </div>
+                  @if (x.p; as p) {
+                    <div class="track" aria-hidden="true">
+                      <span class="bar {{ p.state }}" [class.whole]="!p.over" [style.width.%]="p.fill * 100"></span>
+                      @if (p.over) { <span class="bar past" [style.width.%]="p.over * 100"></span> }
+                      @if (p.mark !== null) { <span class="mark" [style.left.%]="p.mark * 100"></span> }
+                    </div>
+                    <div class="prog-line sub">
+                      <span>{{ p.percent }}% · {{ verdict(x.r) }}</span>
+                      <span>{{ left(x.r) }}</span>
+                    </div>
+                  } @else {
+                    <div class="prog-line sub"><span>{{ store.t('budget.notPlanned') }}</span></div>
+                  }
+                </div>
+              }
+              <div class="prog-line total">
+                <span>{{ store.t('budget.total') }}</span>
+                <span class="prog-num">{{ store.t('budget.progressOf', { actual: fmt(c.actual), planned: fmt(c.planned) }) }}</span>
+              </div>
             } @else {
               <div class="table-wrap om-scroll">
                 <table class="grid compare">
@@ -239,6 +285,24 @@ import { UNCATEGORIZED } from '../../core/report-drill';
     .row-open:focus-visible { outline: none; }
     .row-open:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -2px; }
     .row-main { margin-left: 6px; font-size: 12px; color: var(--muted-strong); }
+    .segs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .prog { padding: 12px 0; border-bottom: 1px solid var(--color-divider); }
+    .prog-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; }
+    .prog-line .row-open { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+    .prog-line.sub { font-size: 12px; color: var(--muted); }
+    .prog-line.total { padding: 12px 0; font-weight: 700; }
+    .prog-num { flex: none; font-family: var(--font-mono); font-size: 13px; }
+    .track { position: relative; display: flex; gap: 2px; height: 10px; margin: 8px 0; border-radius: 4px;
+             background: color-mix(in srgb, var(--color-text) 10%, transparent); }
+    .bar { flex: none; background: var(--color-accent); }
+    .bar.whole, .bar.past { border-radius: 0 4px 4px 0; }
+    .bar.past { flex: 0 1 auto; background: var(--color-danger); }
+    .bar.fast { background: var(--color-amber); }
+    .bar.income { background: var(--color-income); }
+    .mark, .key-mark { width: 2px; background: var(--color-text); box-shadow: 0 0 0 2px var(--color-bg); }
+    .mark { position: absolute; top: -4px; bottom: -4px; transform: translateX(-1px); }
+    .key { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
+    .key-mark { display: inline-block; height: 14px; }
     .in { color: var(--color-income); }
     .out { color: var(--color-danger); }
     .empty { max-width: 520px; }
@@ -312,6 +376,22 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
   /** The difference shown: against today's share of the plan while the period runs, else all of it. */
   diff(r: { diff: number; paceDiff: number | null }): number {
     return Math.round(r.paceDiff ?? r.diff); // whole kronor, as shown
+  }
+
+  readonly bars = computed(() => (this.store.budgetCompare()?.rows ?? []).map((r) => ({ r, p: budgetProgress(r) })));
+
+  /** An amount without its sign, as the bar's direction is known; money the other way keeps it. */
+  size(n: number, planned: number): string {
+    return n * planned < 0 ? fmtWhole(n) : fmtWhole(Math.abs(n)).replace('+', '');
+  }
+
+  /** What is left of a bar's budget, or how far past it is, also once the period is over. */
+  left(r: BudgetCompareRow): string {
+    const whole = Math.round(r.diff);
+    if (whole === 0) return '';
+    const amount = fmtWhole(Math.abs(r.diff)).replace('+', '');
+    if (r.planned > 0) return whole < 0 && r.paceDiff !== null ? this.store.t('budget.toCome', { amount }) : '';
+    return this.store.t(whole < 0 ? 'budget.overBudget' : 'budget.left', { amount });
   }
 
   /** While the period runs, where the row stands against its whole budget. */

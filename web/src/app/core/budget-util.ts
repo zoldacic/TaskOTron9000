@@ -2,7 +2,7 @@
 // BudgetEndpoints.ResolveAmount — the server has the final word, this keeps the dialog's
 // live preview honest in the meantime.
 
-import { BudgetBaseline, BudgetItem, BudgetItemWrite, Todo } from '../models';
+import { BudgetBaseline, BudgetCompareRow, BudgetItem, BudgetItemWrite, Todo } from '../models';
 import { toISO } from './date-util';
 
 /** A suggested amount (unsigned) as someone would plan it: to the nearest 10, 50 from 100 or 100 from 1,000. */
@@ -185,4 +185,33 @@ export function recalcItems(items: readonly BudgetItem[], baseline: BudgetBaseli
     if (now !== i.amount) rows.push({ id: i.id, title: i.title, mainId: i.mainId, subId: i.catIds[0] ?? null, old: i.amount, now, on: true });
   }
   return { rows, kept };
+}
+
+/** How a comparison row is drawn as a bar. Lengths are parts (0-1) of the whole track. */
+export interface BudgetProgress {
+  percent: number; // actual as a share of the plan
+  fill: number;
+  over: number; // spending past the plan, after the fill
+  mark: number | null; // where it would be today; null unless the period is running
+  state: 'ok' | 'fast' | 'over' | 'income';
+}
+
+/**
+ * The track is the plan, or all of the actual once that is larger. Null when nothing is planned:
+ * there is no whole to be a part of. Money in the other direction than planned counts as none.
+ */
+export function budgetProgress(r: Pick<BudgetCompareRow, 'planned' | 'actual' | 'diff' | 'expected' | 'paceDiff'>): BudgetProgress | null {
+  if (r.planned === 0) return null;
+  const used = Math.max(0, r.actual / r.planned);
+  const track = Math.max(1, used);
+  const income = r.planned > 0;
+  const over = !income && Math.round(r.diff) < 0;
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  return {
+    percent: Math.round(used * 100),
+    fill: income ? clamp(used) : Math.min(1, used) / track,
+    over: over ? (track - 1) / track : 0,
+    mark: r.expected === null ? null : clamp(r.expected / r.planned / track),
+    state: income ? 'income' : over ? 'over' : r.paceDiff !== null && Math.round(r.paceDiff) < 0 ? 'fast' : 'ok',
+  };
 }
