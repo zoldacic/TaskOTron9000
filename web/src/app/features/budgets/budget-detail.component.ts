@@ -130,8 +130,13 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                 </div>
               }
               <div class="prog-line total">
-                <span>{{ store.t('budget.net') }}</span>
-                <span class="prog-num">{{ store.t('budget.progressOf', { actual: fmt(c.actual), planned: fmt(c.planned) }) }}</span>
+                @if (spending(); as s) {
+                  <span>{{ store.t('budget.spending') }}</span>
+                  <span class="prog-num">{{ store.t('budget.progressOf', { actual: amt(s.actual), planned: amt(s.planned) }) }}</span>
+                } @else {
+                  <span>{{ store.t('budget.net') }}</span>
+                  <span class="prog-num">{{ store.t('budget.progressOf', { actual: fmt(c.actual), planned: fmt(c.planned) }) }}</span>
+                }
               </div>
             } @else {
               <div class="table-wrap om-scroll">
@@ -171,6 +176,20 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                     }
                   </tbody>
                   <tfoot>
+                    @if (spending(); as s) {
+                    <tr>
+                      <td>{{ store.t('budget.spending') }}</td>
+                      <td class="num">{{ amt(s.planned) }}</td>
+                      <td class="num">
+                        {{ amt(s.actual) }}
+                        @if (s.expected !== null) { <span class="pricing">{{ store.t('budget.expected', { amount: amt(s.expected) }) }}</span> }
+                      </td>
+                      <td class="num">
+                        <span [class.in]="diff(s) > 0" [class.out]="diff(s) < 0">{{ plain(diff(s)) }}</span>
+                        <span class="verdict">{{ verdict(s) }}</span>
+                      </td>
+                    </tr>
+                    } @else {
                     <tr>
                       <td>{{ store.t('budget.net') }}</td>
                       <td class="num">{{ fmt(c.planned) }}</td>
@@ -180,6 +199,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                       </td>
                       <td class="num" [class.in]="diff(c) > 0" [class.out]="diff(c) < 0">{{ fmt(diff(c)) }}</td>
                     </tr>
+                    }
                   </tfoot>
                 </table>
               </div>
@@ -394,6 +414,11 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
       outside: f.outside.filter((l) => l.actual <= -100).slice(0, 3),
     };
   });
+  /** The bottom row: only the budgeted spending, so income and transfers don't blur it. */
+  readonly spending = computed(() => {
+    const s = this.store.budgetCompare()?.spending;
+    return s ? { ...s, diff: s.actual - s.planned, paceDiff: s.expected === null ? null : s.actual - s.expected } : null;
+  });
   plain(n: number): string { return fmtWhole(Math.abs(n)).replace('+', ''); }
   lineName(l: BudgetForecastLine): string {
     const id = (l.subId && this.store.mainOfSub(l.subId)) || l.mainId;
@@ -465,7 +490,7 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
   }
 
   /** Plain-language read on the difference; the sign alone is easy to misread. */
-  verdict(r: BudgetCompareRow): string {
+  verdict(r: Pick<BudgetCompareRow, 'planned' | 'actual' | 'diff' | 'paceDiff'>): string {
     const diff = this.diff(r);
     if (diff === 0) return this.store.t('budget.onPlan');
     // Income short of the plan is not "over" it, though the difference is negative too.

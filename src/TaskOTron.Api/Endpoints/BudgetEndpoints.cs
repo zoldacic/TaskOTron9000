@@ -202,7 +202,10 @@ public static class BudgetEndpoints
                 ? BudgetPace.Build(planned, tasks, months, budget.From, budget.To, today,
                     ReportBuilder.Build(tasks, budget.From, today, repSel: null, groupBy, reportMains, reportSubs), groupBy)
                 : null;
-            var forecast = pace is null ? null : BudgetForecast.Build(planned, tasks, months, budget.From, budget.To, today);
+            // Outside the period, as on its last day or the day before it.
+            var day = today > budget.To ? budget.To : today < budget.From ? budget.From.AddDays(-1) : today;
+            var spending = BudgetForecast.Build(planned, tasks, months, budget.From, budget.To, day);
+            var forecast = pace is null ? null : spending;
 
             return Results.Ok(new BudgetCompareDto(
                 groupBy, r.Planned, r.Actual, r.Diff,
@@ -213,7 +216,9 @@ public static class BudgetEndpoints
                 pace is null ? null : today.ToString("yyyy-MM-dd"),
                 pace?.Values.Sum(p => p.Expected), pace?.Values.Sum(p => p.Diff),
                 forecast is null ? null : new BudgetForecastDto(forecast.Planned, forecast.Forecast,
-                    forecast.Lines.Select(ToDto).ToList(), forecast.Outside.Select(ToDto).ToList())));
+                    forecast.Lines.Select(ToDto).ToList(), forecast.Outside.Select(ToDto).ToList()),
+                spending is null ? null : new BudgetSpendingDto(spending.Planned, spending.Lines.Sum(l => l.Actual),
+                    pace is null ? null : spending.Expected)));
         });
     }
 

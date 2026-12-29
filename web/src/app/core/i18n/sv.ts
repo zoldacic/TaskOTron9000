@@ -752,6 +752,7 @@ export const sv: Record<TranslationKey, string> = {
   'budget.plannedOut': 'Planerat ut',
   'budget.plannedNet': 'Planerat netto',
   'budget.net': 'Netto',
+  'budget.spending': 'Budgeterade utgifter',
   'budget.uncategorized': 'Okategoriserad',
   'budget.noCategory': 'Ingen kategori',
   'budget.vsActual': 'Planerat mot utfall',

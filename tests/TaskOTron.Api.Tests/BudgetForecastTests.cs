@@ -64,5 +64,16 @@ public class BudgetForecastTests
     }
 
     [Fact]
+    public void Before_the_period_nothing_is_spent_and_after_it_all_is()
+    {
+        PlannedItem[] food = [P(-1000m, "home", "food")];
+        ReportTask[] now = [T("2026-12-04", -700m, "home", "food"), T("2026-12-31", -50m, "home", "food")];
+        var before = Run("2026-11-30", food, now)!;
+        Assert.Equal((0m, 0m), (before.Lines[0].Actual, before.Expected));
+        var after = Run("2026-12-31", food, now)!;
+        Assert.Equal((-750m, -1000m), (after.Lines[0].Actual, after.Expected));
+    }
+
+    [Fact]
     public void Nothing_to_say_without_planned_spending() => Assert.Null(Run("2026-12-10", [P(5000m, "work", "pay")]));
 }

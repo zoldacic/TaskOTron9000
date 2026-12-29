@@ -167,7 +167,13 @@ public record BudgetCompareDto(
     string? Today = null, // the day Expected and PaceDiff are for; null unless the period is running
     decimal? Expected = null,
     decimal? PaceDiff = null,
-    BudgetForecastDto? Forecast = null); // null unless the period is running and spending is planned
+    BudgetForecastDto? Forecast = null, // null unless the period is running and spending is planned
+    BudgetSpendingDto? Spending = null); // null when no spending is planned
+
+/// <summary>The planned spending against what has been spent in its categories, up to today; money in
+/// other categories and income are left out.</summary>
+/// <param name="Expected">What would usually be spent by today; null unless the period is running.</param>
+public record BudgetSpendingDto(decimal Planned, decimal Actual, decimal? Expected);
 
 /// <summary>Where the planned spending is heading by the end of the period, whatever GroupBy is.</summary>
 /// <param name="Outside">Spent so far in categories that aren't in the budget; not in the totals.</param>

@@ -752,6 +752,7 @@ export const en = {
   'budget.plannedOut': 'Planned out',
   'budget.plannedNet': 'Planned net',
   'budget.net': 'Net',
+  'budget.spending': 'Budgeted spending',
   'budget.uncategorized': 'Uncategorized',
   'budget.noCategory': 'No category',
   'budget.vsActual': 'Planned vs actual',

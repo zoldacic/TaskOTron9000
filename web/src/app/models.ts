@@ -184,6 +184,8 @@ export interface BudgetCompare {
   today: string | null; // the day expected and paceDiff are for; null unless the period is running
   expected: number | null;
   paceDiff: number | null;
+  /** Planned spending against what was spent in its categories; null when none is planned. */
+  spending?: { planned: number; actual: number; expected: number | null } | null;
   forecast?: BudgetForecast | null; // null unless the period is running and spending is planned
 }
 
