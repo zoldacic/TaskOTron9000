@@ -44,12 +44,16 @@ import java.util.Set;
  * the server's /api/widget/today feed. Each task has a checkbox that ticks it off on the server. The list refreshes every 30 minutes,
  * just after midnight, when one of today's alarms is due, and on the refresh button. The last good
  * feed is kept, so the widget still shows something while the server (or Tailscale) is unreachable.
- * Below the tasks, a part of its own shows how the budget that covers today is going.
+ * Below the tasks, a part of its own shows how the budget that covers today is going. Its figures
+ * are hidden until tapped, and again when the screen goes off or after two minutes (SpendingService).
  */
 public class TodayWidget extends AppWidgetProvider {
     static final String ACTION_REFRESH = "app.taskotron.widget.REFRESH";
     static final String ACTION_DONE = "app.taskotron.widget.DONE";
+    static final String ACTION_HIDE_SPENDING = "app.taskotron.widget.HIDE_SPENDING";
     static final String EXTRA_TASK = "task";
+    /** How long the spending figures stay on show after a tap. */
+    static final long SPENDING_SHOWN_MS = 2 * 60_000;
 
     private static final String TAG = "TaskOTronWidget";
     private static final String PREFS = "feed";
@@ -72,6 +76,9 @@ public class TodayWidget extends AppWidgetProvider {
             refresh(context);
         } else if (ACTION_DONE.equals(action)) {
             markDone(context, intent.getLongExtra(EXTRA_TASK, -1));
+        } else if (ACTION_HIDE_SPENDING.equals(action)) {
+            hideSpending(context);
+            context.stopService(new Intent(context, SpendingService.class));
         } else {
             super.onReceive(context, intent);
         }
@@ -90,6 +97,31 @@ public class TodayWidget extends AppWidgetProvider {
     @Override
     public void onDisabled(Context context) {
         context.getSystemService(AlarmManager.class).cancel(wakeIntent(context));
+        context.stopService(new Intent(context, SpendingService.class));
+    }
+
+    /** Shows the spending figures; the alarm is only a backup should Android kill SpendingService. */
+    static void showSpending(Context c) {
+        long until = System.currentTimeMillis() + SPENDING_SHOWN_MS;
+        prefs(c).edit().putLong("spendingUntil", until).apply();
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, hideIntent(c));
+        render(c, false);
+    }
+
+    static void hideSpending(Context c) {
+        c.getSystemService(AlarmManager.class).cancel(hideIntent(c));
+        prefs(c).edit().remove("spendingUntil").apply();
+        render(c, false);
+    }
+
+    private static boolean spendingShown(Context c) {
+        long left = prefs(c).getLong("spendingUntil", 0) - System.currentTimeMillis();
+        return left > 0 && left <= SPENDING_SHOWN_MS; // more left than that: the clock was set back
+    }
+
+    private static PendingIntent hideIntent(Context c) {
+        return PendingIntent.getBroadcast(c, 9, new Intent(c, TodayWidget.class).setAction(ACTION_HIDE_SPENDING),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private void refresh(Context context) {
@@ -216,7 +248,8 @@ public class TodayWidget extends AppWidgetProvider {
         prefs(c).edit().putBoolean("ok", false).putString("error", why).apply();
     }
 
-    private static void render(Context c, boolean updating) {
+    /** Synchronized, so a refresh that began while spending was shown can't draw it again after it was hidden. */
+    private static synchronized void render(Context c, boolean updating) {
         SharedPreferences p = prefs(c);
         RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget_today);
 
@@ -277,20 +310,35 @@ public class TodayWidget extends AppWidgetProvider {
         AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, TodayWidget.class), views);
     }
 
-    /** The budget part: spent of planned, a bar like the app's, and where it is heading. A tap opens the budget. */
+    /**
+     * The budget part: only "Show spending" until tapped, then spent of planned, a bar like the app's,
+     * and where it is heading. A tap on its heading hides it again, one below opens the budget.
+     */
     private static void showBudget(Context c, RemoteViews views, JSONObject b) {
         boolean show = b != null && height(c) >= BUDGET_MIN_HEIGHT;
         views.setViewVisibility(R.id.budget, show ? View.VISIBLE : View.GONE);
         if (!show) return;
+        boolean open = spendingShown(c);
+        views.setViewVisibility(R.id.budget_details, open ? View.VISIBLE : View.GONE);
+        if (!open) {
+            // Cleared, not just hidden, so no figure is left in what the home screen keeps.
+            views.setTextViewText(R.id.budget_name, "▸ " + c.getString(R.string.spending_show));
+            for (int id : new int[] { R.id.budget_spent, R.id.budget_forecast, R.id.budget_over }) views.setTextViewText(id, "");
+            views.setImageViewResource(R.id.budget_bar, 0);
+            views.setOnClickPendingIntent(R.id.budget_head, PendingIntent.getForegroundService(c, 10,
+                new Intent(c, SpendingService.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            return;
+        }
         String state = b.optString("state");
         int color = "over".equals(state) ? OVERDUE : "fast".equals(state) ? ALARM : ACCENT;
-        views.setTextViewText(R.id.budget_name, b.optString("name") + " · " + b.optString("daysLeft"));
+        views.setTextViewText(R.id.budget_name, "▾ " + b.optString("name") + " · " + b.optString("daysLeft"));
         views.setTextViewText(R.id.budget_spent, b.optString("spent"));
         views.setImageViewBitmap(R.id.budget_bar, bar(b.optInt("percent"), b.optInt("expectedPercent"), color));
         views.setTextViewText(R.id.budget_forecast, b.optString("forecast"));
         views.setViewVisibility(R.id.budget_over, b.isNull("over") ? View.GONE : View.VISIBLE);
         views.setTextViewText(R.id.budget_over, b.isNull("over") ? "" : b.optString("over"));
-        views.setOnClickPendingIntent(R.id.budget, open(c, "/budgets/" + Uri.encode(b.optString("id")), 8));
+        views.setOnClickPendingIntent(R.id.budget_head, hideIntent(c));
+        views.setOnClickPendingIntent(R.id.budget_details, open(c, "/budgets/" + Uri.encode(b.optString("id")), 8));
     }
 
     /** A bar of how much is spent, with a mark where it usually is by today. Drawn, as widgets can't lay one out. */

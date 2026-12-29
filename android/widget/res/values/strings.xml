@@ -19,4 +19,6 @@
     <string name="update_installing">Installing…</string>
     <string name="update_allow">Allow TASK-O-TRON Widget to install apps (only needed once), then come back here.</string>
     <string name="update_failed">Update failed: %1$s</string>
+    <string name="spending_show">Show spending</string>
+    <string name="spending_shown">Spending is shown in the widget</string>
 </resources>

@@ -95,14 +95,15 @@
         <ImageView
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginBottom="7dp"
             android:importantForAccessibility="no"
             android:src="#33FFFFFF" />
 
         <LinearLayout
+            android:id="@+id/budget_head"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
+            android:minHeight="36dp"
             android:orientation="horizontal">
 
             <TextView
@@ -126,32 +127,40 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/budget_bar"
-            android:layout_width="match_parent"
-            android:layout_height="12dp"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="4dp"
-            android:importantForAccessibility="no"
-            android:scaleType="fitXY" />
-
-        <TextView
-            android:id="@+id/budget_forecast"
+        <LinearLayout
+            android:id="@+id/budget_details"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#C8C8C8"
-            android:textSize="12sp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/budget_over"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FF99A4"
-            android:textSize="12sp" />
+            <ImageView
+                android:id="@+id/budget_bar"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+
+            <TextView
+                android:id="@+id/budget_forecast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#C8C8C8"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/budget_over"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#FF99A4"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <TextView
