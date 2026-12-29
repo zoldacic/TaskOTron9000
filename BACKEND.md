@@ -28,7 +28,7 @@ prototype outputs.
 
 | Area | Endpoints |
 |------|-----------|
-| Tasks | `GET/POST /api/todos`, `GET/PUT/DELETE /api/todos/{id}`, `PATCH /api/todos/{id}/toggle` |
+| Tasks | `GET/POST /api/todos`, `GET/PUT/DELETE /api/todos/{id}`, `PATCH /api/todos/{id}/toggle`. A transaction needs a bank account and any other task a do-it date (`due`), else 400 |
 | Categories | `GET /api/categories`; `POST/PUT/DELETE /api/mains/{id}`; `POST/PUT/DELETE /api/subs/{id}` |
 | Title defaults | `GET /api/title-defaults`, `PUT/DELETE /api/title-defaults/{title}` |
 | Import | `POST /api/import/parse`, `POST /api/import/commit`, `POST /api/import/suggest` (asks Claude for categories; needs an Anthropic API key) |

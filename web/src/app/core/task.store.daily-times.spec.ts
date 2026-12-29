@@ -66,13 +66,22 @@ describe('daily times of day', () => {
       expect(store.taskDialog()?.alarmAt).toBe('2030-01-01T07:30');
     });
 
+    it('saves a task only once it has a do-it date', async () => {
+      await store.saveTask();
+      expect(sent).toEqual([]);
+      expect(store.taskDialog()).not.toBeNull();
+      store.updateDialog({ due: '2030-01-01' });
+      await store.saveTask();
+      expect(sent[0]).toMatchObject({ due: '2030-01-01' });
+    });
+
     it('sends the times only for a daily task', async () => {
       store.addRepeatTime('08:00');
       await store.saveTask();
       expect(sent[0]).toMatchObject({ recurrence: 'daily', repeatTimes: ['08:00'] });
 
       store.openNew();
-      store.updateDialog({ title: 'Bill', mainId: 'm', recurrence: 'daily', repeatTimes: ['08:00'] });
+      store.updateDialog({ title: 'Bill', mainId: 'm', due: '2030-01-01', recurrence: 'daily', repeatTimes: ['08:00'] });
       store.updateDialog({ recurrence: 'weekly' });
       await store.saveTask();
       expect(sent[1]).toMatchObject({ recurrence: 'weekly', repeatTimes: [] });

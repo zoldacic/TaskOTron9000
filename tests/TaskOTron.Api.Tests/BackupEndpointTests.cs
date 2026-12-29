@@ -76,7 +76,7 @@ public class BackupEndpointTests : IDisposable
     {
         var cats = await _http.GetFromJsonAsync<JsonElement>("/api/categories");
         var main = cats.GetProperty("mains")[0].GetProperty("id").GetString();
-        (await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto(title, null, null, DateKind.Due, main), Json)).EnsureSuccessStatusCode();
+        (await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto(title, "2030-01-02", null, DateKind.Due, main), Json)).EnsureSuccessStatusCode();
     }
 
     private async Task<BackupEndpoints.BackupDto> BackUpNow()

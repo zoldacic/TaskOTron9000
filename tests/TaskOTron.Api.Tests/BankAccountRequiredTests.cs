@@ -94,8 +94,21 @@ public class BankAccountRequiredTests : IDisposable
         var cleared = await _http.PutAsJsonAsync($"/api/todos/{t.Id}",
             new TodoWriteDto("ICA", "2030-01-02", -100m, DateKind.Transaction, main), Json);
         Assert.Equal(HttpStatusCode.BadRequest, cleared.StatusCode);
-        var todo = await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto("Call bank", null, null, DateKind.Due, main), Json);
+        var todo = await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto("Call bank", "2030-01-02", null, DateKind.Due, main), Json);
         Assert.Equal(HttpStatusCode.Created, todo.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_task_that_is_no_transaction_needs_a_do_it_date()
+    {
+        var main = await AnyMain();
+        var dto = new TodoWriteDto("Call bank", null, null, DateKind.Due, main);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PostAsJsonAsync("/api/todos", dto, Json)).StatusCode);
+
+        var res = await _http.PostAsJsonAsync("/api/todos", dto with { Due = "2030-01-02" }, Json);
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var t = (await res.Content.ReadFromJsonAsync<TodoDto>(Json))!;
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsJsonAsync($"/api/todos/{t.Id}", dto, Json)).StatusCode);
     }
 
     [Fact]

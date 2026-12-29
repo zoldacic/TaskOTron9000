@@ -37,6 +37,8 @@ public static class TodoEndpoints
                 return Results.BadRequest($"Unknown bank account '{dto.BankAccountId}'.");
             if (dto.DateKind == DateKind.Transaction && string.IsNullOrEmpty(dto.BankAccountId))
                 return Results.BadRequest("A bank account is required for a transaction.");
+            if (dto.DateKind == DateKind.Due && Mapping.ParseDate(dto.Due) is null)
+                return Results.BadRequest("A do-it date is required.");
 
             var t = new Todo
             {
@@ -74,6 +76,8 @@ public static class TodoEndpoints
                 return Results.BadRequest($"Unknown bank account '{dto.BankAccountId}'.");
             if (dto.DateKind == DateKind.Transaction && string.IsNullOrEmpty(dto.BankAccountId))
                 return Results.BadRequest("A bank account is required for a transaction.");
+            if (dto.DateKind == DateKind.Due && Mapping.ParseDate(dto.Due) is null)
+                return Results.BadRequest("A do-it date is required.");
 
             t.Title = title;
             t.Due = Mapping.ParseDate(dto.Due);

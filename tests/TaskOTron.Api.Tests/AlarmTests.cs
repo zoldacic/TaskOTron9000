@@ -88,14 +88,14 @@ public class AlarmTests : IDisposable
     {
         var main = await AnyMain();
         var later = DateTime.Now.AddDays(2);
-        var t = await Create(new TodoWriteDto("Call dentist", null, null, DateKind.Due, main, AlarmAt: At(later)));
+        var t = await Create(new TodoWriteDto("Call dentist", "2030-01-02", null, DateKind.Due, main, AlarmAt: At(later)));
         Assert.Equal(At(later), t.AlarmAt);
         Assert.False(t.AlarmSent);
 
-        var past = await Create(new TodoWriteDto("Old", null, null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddHours(-1))));
+        var past = await Create(new TodoWriteDto("Old", "2030-01-02", null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddHours(-1))));
         Assert.True(past.AlarmSent);
 
-        var bad = await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto("X", null, null, DateKind.Due, main, AlarmAt: "tomorrow"), Json);
+        var bad = await _http.PostAsJsonAsync("/api/todos", new TodoWriteDto("X", "2030-01-02", null, DateKind.Due, main, AlarmAt: "tomorrow"), Json);
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
     }
 
@@ -103,25 +103,25 @@ public class AlarmTests : IDisposable
     public async Task Changing_the_time_rearms_and_keeping_it_does_not()
     {
         var main = await AnyMain();
-        var t = await Create(new TodoWriteDto("Pay rent", null, null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(1))));
+        var t = await Create(new TodoWriteDto("Pay rent", "2030-01-02", null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(1))));
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             (await db.Todos.FindAsync(t.Id))!.AlarmSent = true; // as if it had rung
             await db.SaveChangesAsync();
         }
-        Assert.True((await Put(t.Id, new TodoWriteDto("Pay rent!", null, null, DateKind.Due, main, AlarmAt: t.AlarmAt))).AlarmSent);
-        Assert.False((await Put(t.Id, new TodoWriteDto("Pay rent!", null, null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(3))))).AlarmSent);
-        Assert.Null((await Put(t.Id, new TodoWriteDto("Pay rent!", null, null, DateKind.Due, main))).AlarmAt);
+        Assert.True((await Put(t.Id, new TodoWriteDto("Pay rent!", "2030-01-02", null, DateKind.Due, main, AlarmAt: t.AlarmAt))).AlarmSent);
+        Assert.False((await Put(t.Id, new TodoWriteDto("Pay rent!", "2030-01-02", null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(3))))).AlarmSent);
+        Assert.Null((await Put(t.Id, new TodoWriteDto("Pay rent!", "2030-01-02", null, DateKind.Due, main))).AlarmAt);
     }
 
     [Fact]
     public async Task Due_alarms_are_open_unsent_and_past_their_time()
     {
         var main = await AnyMain();
-        var soon = await Create(new TodoWriteDto("Soon", null, null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddMinutes(2))));
-        await Create(new TodoWriteDto("Later", null, null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(1))));
-        await Create(new TodoWriteDto("None", null, null, DateKind.Due, main));
+        var soon = await Create(new TodoWriteDto("Soon", "2030-01-02", null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddMinutes(2))));
+        await Create(new TodoWriteDto("Later", "2030-01-02", null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(1))));
+        await Create(new TodoWriteDto("None", "2030-01-02", null, DateKind.Due, main));
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTime.Now.AddMinutes(5);
@@ -152,7 +152,7 @@ public class AlarmTests : IDisposable
     public async Task Restore_keeps_the_alarm()
     {
         var main = await AnyMain();
-        var t = await Create(new TodoWriteDto("Gym", null, null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(1))));
+        var t = await Create(new TodoWriteDto("Gym", "2030-01-02", null, DateKind.Due, main, AlarmAt: At(DateTime.Now.AddDays(1))));
         await _http.DeleteAsync($"/api/todos/{t.Id}");
         await _http.PostAsJsonAsync("/api/todos/restore", new[] { t }, Json);
         var back = await _http.GetFromJsonAsync<TodoDto>($"/api/todos/{t.Id}", Json);

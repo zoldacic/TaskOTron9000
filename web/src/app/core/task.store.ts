@@ -1261,6 +1261,7 @@ export class TaskStore {
   async saveTask(): Promise<void> {
     const d = this.taskDialog();
     if (!d || !d.title.trim() || !d.mainId) return;
+    if (d.dateKind === 'due' && !d.due) return; // a task needs a do-it date
     const parsed = d.amountStr.trim() !== '' ? parseFloat(d.amountStr) : NaN;
     const amount = Number.isNaN(parsed) ? null : parsed;
     const note = d.note.trim() || null;

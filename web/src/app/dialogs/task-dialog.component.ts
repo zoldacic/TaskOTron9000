@@ -50,18 +50,21 @@ import { PushService } from '../core/push.service';
           </div>
 
           <div class="field mt">
-            <span class="kicker">{{ d.dateKind === 'transaction' ? store.t('dialog.task.transactionDate') : store.t('dialog.task.doItDate') }}</span>
+            <span class="kicker">{{ d.dateKind === 'transaction' ? store.t('dialog.task.transactionDate') : store.t('dialog.task.doItDate') }}@if (d.dateKind !== 'transaction') { <span class="req">*</span> }</span>
             @if (d.dateKind !== 'transaction') {
               <div class="presets">
                 @for (p of presets(); track p.labelKey) {
                   <button class="btn preset" [class.on]="d.due === p.iso" (click)="patch({ due: p.iso })">{{ store.t(p.labelKey) }}</button>
                 }
-                <button class="btn preset ghost" (click)="patch({ due: null })">{{ store.t('dialog.task.clear') }}</button>
               </div>
             }
             <div class="date-row">
               <app-date-input [value]="d.due" (valueChange)="patch({ due: $event })" />
-              <span class="human">{{ humanDate() }}</span>
+              @if (d.dateKind !== 'transaction' && !d.due) {
+                <span class="need-date">{{ store.t('dialog.task.dateNeeded') }}</span>
+              } @else {
+                <span class="human">{{ humanDate() }}</span>
+              }
             </div>
           </div>
 
@@ -277,7 +280,7 @@ import { PushService } from '../core/push.service';
             }
             <span class="spacer"></span>
             <button class="btn btn-secondary" (click)="close()">{{ store.t('dialog.task.cancel') }}</button>
-            <button class="btn btn-primary" [disabled]="!d.title.trim() || (d.dateKind === 'transaction' && !d.bankAccountId)" (click)="store.saveTask()">{{ store.t('dialog.task.save') }}</button>
+            <button class="btn btn-primary" [disabled]="!d.title.trim() || (d.dateKind === 'transaction' ? !d.bankAccountId : !d.due)" (click)="store.saveTask()">{{ store.t('dialog.task.save') }}</button>
           </div>
         </div>
       </div>
@@ -363,6 +366,7 @@ import { PushService } from '../core/push.service';
     .match-from { font-size: 12px; color: var(--muted); }
     .match-picker { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 24px; }
     .match-hint { font-size: 12px; color: var(--muted-strong); }
+    .need-date { font-size: 12px; color: var(--color-amber); }
     .acct.missing { border-color: var(--color-amber); }
     .acct-need { display: block; margin-top: 6px; font-size: 12px; color: var(--color-amber); }
     .alias-line { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--muted); }
