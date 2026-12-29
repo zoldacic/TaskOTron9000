@@ -741,6 +741,8 @@ export const sv: Record<TranslationKey, string> = {
   'budget.addItem': 'Lägg till post',
   'budget.editItem': 'Redigera post',
   'budget.deleteItem': 'Ta bort post',
+  'budget.items': 'Planerade belopp',
+  'budget.itemsHint': 'Det du har planerat för varje post, inte det du har spenderat. Minus är pengar ut, plus är pengar in.',
   'budget.col.item': 'Post',
   'budget.col.category': 'Kategori',
   'budget.col.amount': 'Belopp',

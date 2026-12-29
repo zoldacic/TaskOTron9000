@@ -190,7 +190,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
         <!-- items -->
         <section class="block">
           <div class="block-head">
-            <div class="kicker">{{ store.t('budget.col.item') }}</div>
+            <div class="kicker">{{ store.t('budget.items') }}</div>
             <div class="item-acts">
               @if (b.items.length && b.baselineMonths.length) {
                 <button class="btn btn-secondary add" (click)="store.openRecalc()">{{ store.t('budget.recalc') }}</button>
@@ -201,6 +201,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
             </div>
           </div>
 
+          @if (b.items.length) { <p class="hint">{{ store.t('budget.itemsHint') }}</p> }
           @if (b.items.length === 0) {
             <div class="empty">
               <h2>{{ store.t('budget.noItems.title') }}</h2>

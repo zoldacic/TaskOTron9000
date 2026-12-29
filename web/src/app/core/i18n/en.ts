@@ -741,6 +741,8 @@ export const en = {
   'budget.addItem': 'Add item',
   'budget.editItem': 'Edit item',
   'budget.deleteItem': 'Delete item',
+  'budget.items': 'Planned amounts',
+  'budget.itemsHint': 'What you have planned for each item, not what you have spent. Minus is money out, plus is money in.',
   'budget.col.item': 'Item',
   'budget.col.category': 'Category',
   'budget.col.amount': 'Amount',
