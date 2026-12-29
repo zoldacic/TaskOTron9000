@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, computed } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
 import { fmtWhole } from '../../core/money-util';
 import { budgetProgress, groupByMain } from '../../core/budget-util';
 import { fmtMonth } from '../../core/date-util';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { BudgetCompareRow, BudgetItem } from '../../models';
+import { BudgetCompareRow, BudgetForecastLine, BudgetItem } from '../../models';
 import { UNCATEGORIZED } from '../../core/report-drill';
 
 @Component({
@@ -29,6 +30,11 @@ import { UNCATEGORIZED } from '../../core/report-drill';
             </button>
           </div>
           <div class="view-sub mono">{{ store.t('budget.range', { from: b.from, to: b.to }) }}</div>
+          @if (b.items.length) {
+            <button class="btn btn-secondary next" (click)="store.openNextBudget()">
+              <app-icon name="plus" [size]="14" /> {{ store.t('budget.next') }}
+            </button>
+          }
         </header>
 
         <!-- planned totals -->
@@ -37,6 +43,30 @@ import { UNCATEGORIZED } from '../../core/report-drill';
           <div class="stat"><span class="kicker">{{ store.t('budget.plannedOut') }}</span><span class="fig out">{{ fmt(store.budgetPlannedOut()) }}</span></div>
           <div class="stat"><span class="kicker">{{ store.t('budget.plannedNet') }}</span><span class="fig" [class.in]="store.budgetPlannedTotal() >= 0" [class.out]="store.budgetPlannedTotal() < 0">{{ fmt(store.budgetPlannedTotal()) }}</span></div>
         </section>
+
+        @if (forecast(); as f) {
+          <section class="block rule-2">
+            <div class="kicker">{{ store.t('budget.forecast') }}</div>
+            <p class="heading-for">{{ store.t('budget.headingFor', { forecast: plain(f.forecast), planned: plain(f.planned) }) }}
+              @if (f.diff) { <strong [class.in]="f.diff > 0" [class.out]="f.diff < 0">{{ store.t(f.diff < 0 ? 'budget.overBudget' : 'budget.underBudget', { amount: plain(f.diff) }) }}</strong> }
+            </p>
+            @if (f.over.length) {
+              <p class="fc-line">{{ store.t('budget.forecastOver') }}</p>
+              <ul class="fc">
+                @for (l of f.over; track $index) {
+                  <li><span>{{ lineName(l) }}</span><span class="out">{{ store.t('budget.overBudget', { amount: plain(l.planned - l.forecast) }) }}</span></li>
+                }
+              </ul>
+            }
+            @if (f.outside.length) {
+              <p class="fc-line">{{ store.t('budget.forecastOutside') }}</p>
+              <ul class="fc">
+                @for (l of f.outside; track $index) { <li><span>{{ lineName(l) }}</span><span>{{ plain(l.actual) }}</span></li> }
+              </ul>
+            }
+            <p class="hint">{{ store.t('budget.forecastHint') }}</p>
+          </section>
+        }
 
         <!-- planned vs actual -->
         <section class="block rule-2">
@@ -234,6 +264,13 @@ import { UNCATEGORIZED } from '../../core/report-drill';
     </div>
   `,
   styles: [`
+    .next { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; }
+    .heading-for { margin: 8px 0 12px; font-size: 18px; line-height: 1.4; }
+    .fc-line { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+    .fc { list-style: none; margin: 0 0 12px; padding: 0; max-width: 520px; font-size: 13px; }
+    .fc li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+    .fc li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+    .fc li > :last-child { flex: none; font-family: var(--font-mono); }
     .item-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     .view { height: 100%; overflow-y: auto; padding-bottom: 32px; }
     .back {
@@ -335,11 +372,33 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
   private i18n = inject(I18nService);
   private route = inject(ActivatedRoute);
 
+  private params?: Subscription;
+
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id');
-    if (id) void this.store.openBudget(id);
+    // Followed, not read once: the next period's budget opens in this same view.
+    this.params = this.route.paramMap.subscribe((p) => {
+      const id = p.get('id');
+      if (id) void this.store.openBudget(id);
+    });
   }
-  ngOnDestroy(): void { this.store.closeBudget(); }
+  ngOnDestroy(): void { this.params?.unsubscribe(); this.store.closeBudget(); }
+
+  /** Where the period is heading, with the categories that go furthest over. */
+  readonly forecast = computed(() => {
+    const f = this.store.budgetCompare()?.forecast;
+    if (!f) return null;
+    return {
+      ...f, diff: Math.round(f.forecast - f.planned),
+      over: f.lines.filter((l) => l.planned - l.forecast >= 100).sort((a, b) => (b.planned - b.forecast) - (a.planned - a.forecast)).slice(0, 3),
+      outside: f.outside.filter((l) => l.actual <= -100).slice(0, 3),
+    };
+  });
+  plain(n: number): string { return fmtWhole(Math.abs(n)).replace('+', ''); }
+  lineName(l: BudgetForecastLine): string {
+    const id = (l.subId && this.store.mainOfSub(l.subId)) || l.mainId;
+    const main = id ? this.store.mainName(id) : this.store.t('budget.uncategorized');
+    return l.subId ? `${this.store.subName(l.subId)} · ${main}` : main;
+  }
 
   /** The items in category order, as everywhere else. */
   readonly items = computed(() => groupByMain(

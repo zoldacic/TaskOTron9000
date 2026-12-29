@@ -18,6 +18,7 @@ import { aliasApplies, aliasSuggestion, findAlias } from './title-alias';
 import { fmtMoney } from './money-util';
 import { bestRule, ruleKey, sameAmount } from './title-rules';
 import { drillCategory } from './report-drill';
+import { applyBills, copyLines, findBills, nextName, nextPeriod } from './budget-bills';
 import {
   BUDGET_START_DAY, BudgetLine, RecalcRow, recalcItems, budgetEnd, budgetLength, budgetMonthOf, itemAmount, lineAmount, linesToItems, moneyMonths, parseNum, plannedIn, plannedOut, plannedTotal, toBudgetLines,
 } from './budget-util';
@@ -109,6 +110,8 @@ export interface BudgetDraft {
   months: string[]; // earlier months to measure against, yyyy-MM
   /** Suggested lines to fill the budget with; null when it already has items. */
   lines: BudgetLine[] | null;
+  /** The next period of another budget: its items as lines, used instead of the months' means. */
+  copy?: { lines: BudgetLine[]; name: string; running: boolean };
 }
 export interface BudgetItemDraft {
   id: number | null;
@@ -713,6 +716,20 @@ export class TaskStore {
     });
     void this.suggestBudget();
   }
+  /** The period after the open budget's, with its items to look over before anything is saved. */
+  openNextBudget(): void {
+    const b = this.activeBudget();
+    if (!b) return;
+    const length = budgetLength(b.from, b.to);
+    const period = nextPeriod(b, length);
+    this.budgetMainsOpen.set(new Set());
+    this.budgetError.set(null);
+    this.budgetDialog.set({
+      id: null, name: nextName(b.name, b.from, period.from), ...period, length, months: [...b.baselineMonths], lines: [],
+      copy: { lines: copyLines(b.items, this.todos(), b), name: b.name, running: b.to >= toISO(startOfToday()) },
+    });
+    void this.suggestBudget();
+  }
   /** The day the comparison months start on: the same as the period in the dialog. */
   readonly budgetStartDay = computed(() => Number(this.budgetDialog()?.from.slice(8)) || 1);
   /** Months with money in them, to choose between in the budget dialog. */
@@ -749,7 +766,7 @@ export class TaskStore {
     this.budgetRecalc.set(waiting);
     try {
       const baseline = await firstValueFrom(this.api.getBudgetBaseline(b.baselineMonths, b.from, b.to));
-      if (this.budgetRecalc() === waiting) this.budgetRecalc.set({ ...recalcItems(b.items, baseline), saving: false });
+      if (this.budgetRecalc() === waiting) this.budgetRecalc.set({ ...recalcItems(b.items, baseline, this.billsIn(b)), saving: false });
     } catch {
       if (this.budgetRecalc() === waiting) this.budgetError.set(this.t('dialog.recalc.error'));
     }
@@ -775,9 +792,12 @@ export class TaskStore {
     this.budgetRecalc.set(null);
     await this.refreshActiveBudget();
   }
-  /** What a suggested line is called: its sub, else its main. */
+  private billsIn(period: { from: string; to: string }) {
+    return findBills(this.todos(), period, toISO(startOfToday()));
+  }
+  /** What a suggested line is called: the item it is copied from, its sub, else its main. */
   budgetLineName(l: BudgetLine): string {
-    return l.subId ? this.subName(l.subId) : l.mainId ? this.mainName(l.mainId) : this.t('budget.uncategorized');
+    return l.item ? l.item.title : l.subId ? this.subName(l.subId) : l.mainId ? this.mainName(l.mainId) : this.t('budget.uncategorized');
   }
   /** Works out the suggested lines from the chosen months and the period. */
   private async suggestBudget(): Promise<void> {
@@ -785,6 +805,12 @@ export class TaskStore {
     const d = this.budgetDialog();
     this.budgetSuggesting.set(false);
     if (!d?.lines) return;
+    if (d.copy) {
+      const before = d.lines;
+      const lines = d.copy.lines.map((l) => before.find((o) => o.key === l.key && o.edited) ?? l);
+      this.budgetDialog.set({ ...d, lines: applyBills(lines, this.billsIn(d), before) });
+      return;
+    }
     if (!d.months.length || !d.from) {
       this.budgetDialog.set({ ...d, lines: [] });
       return;
@@ -796,7 +822,7 @@ export class TaskStore {
       const now = this.budgetDialog();
       if (run !== this.budgetSuggestRun || !now?.lines) return;
       this.budgetSuggestMonths.set(b.months);
-      this.budgetDialog.set({ ...now, lines: toBudgetLines(b, now.lines) });
+      this.budgetDialog.set({ ...now, lines: applyBills(toBudgetLines(b, now.lines), this.billsIn(now), now.lines) });
     } catch {
       if (run === this.budgetSuggestRun) this.budgetError.set(this.t('dialog.budget.suggestError'));
     } finally {

@@ -166,7 +166,13 @@ public record BudgetCompareDto(
     List<BudgetCompareRowDto> Rows,
     string? Today = null, // the day Expected and PaceDiff are for; null unless the period is running
     decimal? Expected = null,
-    decimal? PaceDiff = null);
+    decimal? PaceDiff = null,
+    BudgetForecastDto? Forecast = null); // null unless the period is running and spending is planned
+
+/// <summary>Where the planned spending is heading by the end of the period, whatever GroupBy is.</summary>
+/// <param name="Outside">Spent so far in categories that aren't in the budget; not in the totals.</param>
+public record BudgetForecastDto(decimal Planned, decimal Forecast, List<BudgetForecastLineDto> Lines, List<BudgetForecastLineDto> Outside);
+public record BudgetForecastLineDto(string? MainId, string? SubId, decimal Planned, decimal Actual, decimal Forecast);
 
 // ---- Title defaults ----
 /// <summary>Amount null: the rule applies whatever the amount; otherwise only to that exact amount.</summary>

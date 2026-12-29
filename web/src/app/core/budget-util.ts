@@ -2,6 +2,7 @@
 // BudgetEndpoints.ResolveAmount — the server has the final word, this keeps the dialog's
 // live preview honest in the meantime.
 
+import type { BudgetBill } from './budget-bills';
 import { BudgetBaseline, BudgetCompareRow, BudgetItem, BudgetItemWrite, Todo } from '../models';
 import { toISO } from './date-util';
 
@@ -20,7 +21,13 @@ export interface BudgetLine {
   amountStr: string;
   on: boolean; // goes into the budget
   edited: boolean; // changed by hand, so new months don't overwrite it
+  bill?: BudgetBill; // a bill that doesn't come every month
+  item?: BudgetItem; // copied from this item of the budget before
+  actual?: number | null; // what that item came to; null when it can't be told
 }
+
+/** A period, ISO yyyy-MM-dd, both days included. */
+export interface BudgetMonthRange { from: string; to: string }
 
 /** New budgets run from the 3rd: bills due at the end of a month may be drawn on the 1st or 2nd of the next. */
 export const BUDGET_START_DAY = 3;
@@ -88,10 +95,14 @@ export function lineAmount(l: BudgetLine): number | null {
 
 /** The lines that go into the budget. Zero is kept: planning to spend nothing is a plan. */
 export function linesToItems(lines: readonly BudgetLine[], title: (l: BudgetLine) => string): BudgetItemWrite[] {
-  return lines.filter((l) => l.on && lineAmount(l) !== null).map((l) => ({
-    title: title(l), amount: lineAmount(l)! + 0, quantity: null, unitPrice: null,
-    mainId: l.mainId, catIds: l.subId ? [l.subId] : [], note: null,
-  }));
+  return lines.filter((l) => l.on && lineAmount(l) !== null).map((l) => {
+    // A copied item keeps its quantity and price for as long as its amount is what they come to.
+    const priced = l.item && lineAmount(l) === l.item.amount ? l.item : null;
+    return {
+      title: title(l), amount: lineAmount(l)! + 0, quantity: priced?.quantity ?? null, unitPrice: priced?.unitPrice ?? null,
+      mainId: l.mainId, catIds: l.item ? [...l.item.catIds] : l.subId ? [l.subId] : [], note: l.item?.note ?? null,
+    };
+  });
 }
 
 /** Parse a free-typed amount field; blank or unparseable → null. */
@@ -170,15 +181,16 @@ export interface RecalcRow {
 /**
  * What the items' amounts would be from the baseline, rounded as when a budget is filled. Items it
  * can't speak for keep their amount: priced by quantity, several subs, sharing a category with
- * another item, or without money in those months.
+ * another item, or without money in those months. A bill that comes in the period counts in full.
  */
-export function recalcItems(items: readonly BudgetItem[], baseline: BudgetBaseline): { rows: RecalcRow[]; kept: number } {
+export function recalcItems(items: readonly BudgetItem[], baseline: BudgetBaseline, bills: readonly BudgetBill[] = []): { rows: RecalcRow[]; kept: number } {
   const key = (mainId: string | null, subId: string | null) => `${mainId ?? ''}|${subId ?? ''}`;
   const own = (i: BudgetItem) => key(i.mainId, i.catIds[0] ?? null);
   const rows: RecalcRow[] = [];
   let kept = 0;
   for (const i of items) {
-    const line = baseline.lines.find((l) => key(l.mainId, l.subId) === own(i));
+    const bill = bills.find((b) => b.kind === 'due' && key(b.mainId, b.subId) === own(i));
+    const line = bill ? { amount: -bill.amount } : baseline.lines.find((l) => key(l.mainId, l.subId) === own(i));
     if (!line || i.quantity !== null || i.catIds.length > 1 || items.some((o) => o !== i && own(o) === own(i))) { kept++; continue; }
     const now = Math.sign(line.amount) * roundForPlan(Math.abs(line.amount));
     if (now !== i.amount) rows.push({ id: i.id, title: i.title, mainId: i.mainId, subId: i.catIds[0] ?? null, old: i.amount, now, on: true });

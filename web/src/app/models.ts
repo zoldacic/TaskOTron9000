@@ -184,6 +184,22 @@ export interface BudgetCompare {
   today: string | null; // the day expected and paceDiff are for; null unless the period is running
   expected: number | null;
   paceDiff: number | null;
+  forecast?: BudgetForecast | null; // null unless the period is running and spending is planned
+}
+
+/** Where the planned spending is heading by the end of the period. */
+export interface BudgetForecast {
+  planned: number;
+  forecast: number;
+  lines: BudgetForecastLine[];
+  outside: BudgetForecastLine[]; // spent so far in categories that aren't in the budget; not in the totals
+}
+export interface BudgetForecastLine {
+  mainId: string | null;
+  subId: string | null;
+  planned: number;
+  actual: number;
+  forecast: number;
 }
 
 export type QueryDateKind = 'any' | 'due' | 'transaction';

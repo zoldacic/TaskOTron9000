@@ -205,6 +205,7 @@ public static class BudgetEndpoints
                 ? BudgetPace.Build(planned, tasks, months, budget.From, budget.To, today,
                     ReportBuilder.Build(tasks, budget.From, today, repSel: null, groupBy, reportMains, reportSubs), groupBy)
                 : null;
+            var forecast = pace is null ? null : BudgetForecast.Build(planned, tasks, months, budget.From, budget.To, today);
 
             return Results.Ok(new BudgetCompareDto(
                 groupBy, r.Planned, r.Actual, r.Diff,
@@ -213,9 +214,13 @@ public static class BudgetEndpoints
                     pace is null ? null : pace.GetValueOrDefault(x.Id)?.Expected ?? 0m,
                     pace is null ? null : pace.GetValueOrDefault(x.Id)?.Diff ?? 0m)).ToList(),
                 pace is null ? null : today.ToString("yyyy-MM-dd"),
-                pace?.Values.Sum(p => p.Expected), pace?.Values.Sum(p => p.Diff)));
+                pace?.Values.Sum(p => p.Expected), pace?.Values.Sum(p => p.Diff),
+                forecast is null ? null : new BudgetForecastDto(forecast.Planned, forecast.Forecast,
+                    forecast.Lines.Select(ToDto).ToList(), forecast.Outside.Select(ToDto).ToList())));
         });
     }
+
+    private static BudgetForecastLineDto ToDto(ForecastLine l) => new(l.MainId, l.SubId, l.Planned, l.Actual, l.Forecast);
 
     /// <summary>Name + range checks shared by create and update. Returns an error, or null when valid.</summary>
     private static string? Validate(BudgetWriteDto dto, out string name, out DateOnly from, out DateOnly to)

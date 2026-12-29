@@ -1,22 +1,24 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { TaskStore } from '../core/task.store';
 import { IconComponent } from '../shared/icon.component';
 import { DateInputComponent } from '../shared/date-input.component';
 import { I18nService } from '../core/i18n/i18n.service';
 import { BUDGET_MAX_MONTHS, BudgetLine, budgetMonthOf, groupByMain, lineAmount, round2 } from '../core/budget-util';
-import { fmtDay, fmtMonth, startOfToday, toISO } from '../core/date-util';
+import type { BudgetBill } from '../core/budget-bills';
+import { fmtDay, fmtMonth, parseISO, startOfToday, toISO } from '../core/date-util';
 import { fmtWhole } from '../core/money-util';
 
 @Component({
   selector: 'app-budget-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DateInputComponent, IconComponent],
+  imports: [DateInputComponent, IconComponent, NgTemplateOutlet],
   template: `
     @if (store.budgetDialog(); as d) {
       <div class="dialog-backdrop" (click)="close()">
         <div class="dialog narrow" (click)="$event.stopPropagation()" (keydown.escape)="close()">
-          <h2 class="dialog-title">{{ d.id == null ? store.t('dialog.budget.new') : store.t('dialog.budget.edit') }}</h2>
+          <h2 class="dialog-title">{{ store.t(d.copy ? 'dialog.budget.next' : d.id == null ? 'dialog.budget.new' : 'dialog.budget.edit') }}</h2>
 
           <label class="field">
             <span class="kicker">{{ store.t('dialog.budget.name') }}</span>
@@ -47,7 +49,7 @@ import { fmtWhole } from '../core/money-util';
           <div class="field mt">
             <span class="kicker">{{ store.t('dialog.budget.months') }}</span>
             @if (store.budgetMonths().length) {
-              <p class="hint top">{{ store.t(d.lines ? 'dialog.budget.monthsHint' : 'dialog.budget.monthsHintFilled') }}
+              <p class="hint top">{{ store.t(d.lines && !d.copy ? 'dialog.budget.monthsHint' : 'dialog.budget.monthsHintFilled') }}
                 @if (store.budgetStartDay() > 1) { {{ store.t('dialog.budget.monthsFrom', { example: monthSpan(store.budgetMonths()[0].month) }) }} }</p>
               <div class="chips">
                 @for (m of store.budgetMonths(); track m.month) {
@@ -62,22 +64,34 @@ import { fmtWhole } from '../core/money-util';
             }
           </div>
 
-          @if (d.lines && d.months.length) {
+          @if (d.lines && (d.months.length || d.copy)) {
             <div class="mt">
-              <span class="kicker">{{ store.t('dialog.budget.lines') }}</span>
+              <span class="kicker">{{ store.t(d.copy ? 'dialog.budget.linesNext' : 'dialog.budget.lines') }}</span>
               @if (d.lines.length) {
                 <p class="hint top">
-                  {{ store.t('dialog.budget.linesHint') }}
-                  @if (store.budgetSuggestMonths() !== 1) {
+                  @if (d.copy) { {{ store.t('dialog.budget.copyHint', { name: d.copy.name }) }} @if (d.copy.running) { {{ store.t('dialog.budget.copyRunning') }} } }
+                  @else { {{ store.t('dialog.budget.linesHint') }} }
+                  @if (!d.copy && store.budgetSuggestMonths() !== 1) {
                     {{ store.t('dialog.budget.scale', { count: round(store.budgetSuggestMonths()) }) }}
                   }
                 </p>
+                @if (bills().length) {
+                  <div class="sec">{{ store.t('dialog.budget.bills') }}</div>
+                  <p class="hint top">{{ store.t('dialog.budget.billsHint') }}</p>
+                  @for (l of bills(); track l.key) {
+                    <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: l }" />
+                  }
+                  @if (setAside(); as sum) { <p class="aside">{{ store.t('dialog.budget.setAside', { amount: plain(sum) }) }}</p> }
+                }
                 @for (g of groups(); track g.id) {
                   <div class="main-line">
                     <label class="pick" [title]="store.t('report.toggleMain', { name: g.name })">
                       <input type="checkbox" [checked]="g.on === g.lines.length" [indeterminate]="g.on > 0 && g.on < g.lines.length"
                              (change)="store.toggleBudgetLines(g.keys)">
-                      <span class="name">{{ g.name }}</span>
+                      <span class="what">
+                        <span class="name">{{ g.name }}</span>
+                        @if (g.last; as last) { <span class="mean" [class.past]="last.over">{{ last.text }}</span> }
+                      </span>
                     </label>
                     <button type="button" class="unfold" [attr.aria-expanded]="g.open"
                             [attr.aria-label]="store.t('report.showSubs', { name: g.name })"
@@ -89,21 +103,7 @@ import { fmtWhole } from '../core/money-util';
                   </div>
                   @if (g.open) {
                     @for (l of g.lines; track l.key) {
-                      <div class="line" [class.off]="!l.on">
-                        <label class="pick">
-                          <input type="checkbox" [checked]="l.on" [attr.aria-label]="store.t('dialog.budget.includeLine', { name: store.budgetLineName(l) })"
-                                 (change)="store.updateBudgetLine(l.key, { on: !l.on })">
-                          <span class="what">
-                            <span class="name">{{ l.subId ? store.budgetLineName(l) : store.t('dialog.budget.noSub') }}</span>
-                            <span class="mean">@if (otherMain(l); as m) { {{ m }} · }{{ store.t('dialog.budget.mean', { amount: fmt(l.mean) }) }}</span>
-                          </span>
-                        </label>
-                        <span class="sign" [class.in]="l.income">{{ l.income ? '+' : '−' }}</span>
-                        <input class="input amount" inputmode="decimal" [value]="l.amountStr" [disabled]="!l.on"
-                               [class.bad]="l.on && amount(l) === null"
-                               [attr.aria-label]="store.t('dialog.budget.lineAmount', { name: store.budgetLineName(l) })"
-                               (input)="store.updateBudgetLine(l.key, { amountStr: value($event) })">
-                      </div>
+                      <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: l }" />
                     }
                   }
                 }
@@ -132,6 +132,26 @@ import { fmtWhole } from '../core/money-util';
         </div>
       </div>
     }
+
+    <ng-template #row let-l>
+      <div class="line" [class.off]="!l.on">
+        <label class="pick">
+          <input type="checkbox" [checked]="l.on" [attr.aria-label]="store.t('dialog.budget.includeLine', { name: store.budgetLineName(l) })"
+                 (change)="store.updateBudgetLine(l.key, { on: !l.on })">
+          <span class="what" [class.bill]="l.bill">
+            <span class="name">{{ l.subId || l.item || l.bill ? store.budgetLineName(l) : store.t('dialog.budget.noSub') }}</span>
+            @if (l.bill) { <span class="mean">@if (l.mainId && l.subId) { {{ store.mainName(l.mainId) }} · }{{ billNote(l.bill) }}</span> }
+            @if (l.item) { @if (l.actual !== null && l.actual !== undefined) { <span class="mean" [class.past]="wentOver(l)">@if (otherMain(l); as m) { {{ m }} · }{{ lastNote(l) }}</span> } }
+            @else if (l.mean) { <span class="mean">@if (otherMain(l); as m) { {{ m }} · }{{ store.t('dialog.budget.mean', { amount: fmt(l.mean) }) }}</span> }
+          </span>
+        </label>
+        <span class="sign" [class.in]="l.income">{{ l.income ? '+' : '−' }}</span>
+        <input class="input amount" inputmode="decimal" [value]="l.amountStr" [disabled]="!l.on"
+               [class.bad]="l.on && amount(l) === null"
+               [attr.aria-label]="store.t('dialog.budget.lineAmount', { name: store.budgetLineName(l) })"
+               (input)="store.updateBudgetLine(l.key, { amountStr: value($event) })">
+      </div>
+    </ng-template>
   `,
   styles: [`
     .narrow { width: 520px; max-height: 90vh; overflow-y: auto; }
@@ -164,7 +184,9 @@ import { fmtWhole } from '../core/money-util';
     .what { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .name { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
     .mean { font-size: 12px; color: var(--muted-strong); }
-    .line.off .what { opacity: 0.55; }
+    .mean.past { color: var(--color-danger); }
+    .aside { margin: 10px 0 14px; font-size: 13px; font-weight: 700; }
+    .line.off .what:not(.bill) { opacity: 0.55; }
     .amount { flex: none; width: 120px; text-align: right; font-family: var(--font-mono); }
     .amount:disabled { opacity: 0.4; }
     .amount.bad { border-color: var(--color-danger); }
@@ -207,15 +229,48 @@ export class BudgetDialogComponent {
   /** The lines under their categories; one with a bad amount stays unfolded, so it can be found. */
   readonly groups = computed(() => {
     const open = this.store.budgetMainsOpen();
-    return groupByMain(this.store.budgetDialog()?.lines ?? [], this.store.mains(), this.store.subs()).map(({ mainId, lines }) => ({
+    return groupByMain((this.store.budgetDialog()?.lines ?? []).filter((l) => !l.bill), this.store.mains(), this.store.subs()).map(({ mainId, lines }) => ({
       id: mainId ?? '', name: mainId ? this.store.mainName(mainId) : this.store.t('budget.uncategorized'), lines,
-      keys: lines.map((l) => l.key), on: lines.filter((l) => l.on).length, total: this.sum(lines),
+      keys: lines.map((l) => l.key), on: lines.filter((l) => l.on).length, total: this.sum(lines), last: this.lastOf(lines),
       open: open.has(mainId ?? '') || lines.some((l) => l.on && lineAmount(l) === null),
     }));
   });
+  /** Bills that don't come every month, apart from the rest: those in the period first. */
+  readonly bills = computed(() => {
+    const order = { due: 0, lastYear: 1, later: 2 };
+    return (this.store.budgetDialog()?.lines ?? []).filter((l) => l.bill)
+      .sort((a, b) => order[a.bill!.kind] - order[b.bill!.kind] || b.bill!.amount - a.bill!.amount);
+  });
+  /** A month's share of the bills that come later and aren't planned for. */
+  readonly setAside = computed(() => this.bills().reduce((s, l) => s + (l.bill!.kind === 'later' && !l.on ? l.bill!.perMonth : 0), 0));
   readonly net = computed(() => this.sum(this.store.budgetDialog()?.lines ?? []));
   private sum(lines: readonly BudgetLine[]): number {
     return round2(lines.reduce((s, l) => s + (l.on ? lineAmount(l) ?? 0 : 0), 0));
+  }
+
+  plain(n: number): string { return fmtWhole(Math.abs(n)).replace('+', ''); }
+
+  billNote(b: BudgetBill): string {
+    const date = fmtDay(parseISO(b.date), this.i18n.lang());
+    return this.store.t(`dialog.budget.bill.${b.kind}`, { every: b.every, date, amount: this.plain(b.amount), perMonth: this.plain(b.perMonth) });
+  }
+
+  /** Whether a copied item cost clearly more than planned: by a tenth, and by 100. */
+  wentOver(l: BudgetLine): boolean { return !!l.item && l.actual != null && this.isOver(l.item.amount, l.actual); }
+  private isOver(planned: number, actual: number): boolean {
+    return planned < 0 && planned - actual >= Math.max(100, -planned / 10);
+  }
+  lastNote(l: BudgetLine): string { return this.last(l.item!.amount, l.actual!); }
+  private last(planned: number, actual: number): string {
+    const size = (n: number) => (n * planned < 0 ? fmtWhole(n) : this.plain(n));
+    return this.store.t('dialog.budget.last', { actual: size(actual), planned: size(planned) });
+  }
+  /** What a category's copied items came to together, leaving out those that can't be told. */
+  private lastOf(lines: readonly BudgetLine[]): { text: string; over: boolean } | null {
+    const known = lines.filter((l) => l.item && l.actual != null);
+    if (!known.length) return null;
+    const planned = known.reduce((s, l) => s + l.item!.amount, 0), actual = known.reduce((s, l) => s + l.actual!, 0);
+    return { text: this.last(planned, actual), over: this.isOver(planned, actual) };
   }
 
   /** "Nov 2026 = Nov 3 – Dec 2" */
