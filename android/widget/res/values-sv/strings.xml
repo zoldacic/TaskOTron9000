@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TASK-O-TRON Widget</string>
-    <string name="widget_name">TASK-O-TRON · Idag</string>
-    <string name="widget_description">Dagens och morgondagens uppgifter från TASK-O-TRON 9000</string>
+    <string name="widget_name">TASK-O-TRON · Idag och budget</string>
+    <string name="widget_description">Dagens och morgondagens uppgifter, och hur det går med den aktuella budgeten</string>
     <string name="title">Idag</string>
     <string name="loading">Laddar…</string>
     <string name="updating">Uppdaterar…</string>

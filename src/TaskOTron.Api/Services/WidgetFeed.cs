@@ -10,10 +10,11 @@ public sealed record WidgetTask(int Id, string Title, string Due, bool Overdue, 
 /// <summary>
 /// Today's tasks for a phone widget: the list, a one-line summary and ready-made text, plus the
 /// tasks due tomorrow (kept apart, so older widgets that read only Tasks still show just today).
+/// Budget is how the running budget is going; null when none covers today.
 /// </summary>
 public sealed record WidgetFeedDto(
     string Date, string Updated, int Count, int Overdue, string Summary, string Text, List<WidgetTask> Tasks,
-    List<WidgetTask> Tomorrow);
+    List<WidgetTask> Tomorrow, WidgetBudgetDto? Budget = null);
 
 /// <summary>
 /// The "Today" smart list for a home-screen widget (KWGT or any app that shows text from a URL):

@@ -8,7 +8,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.net.Uri;
+import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.format.DateFormat;
@@ -40,6 +44,7 @@ import java.util.Set;
  * the server's /api/widget/today feed. Each task has a checkbox that ticks it off on the server. The list refreshes every 30 minutes,
  * just after midnight, when one of today's alarms is due, and on the refresh button. The last good
  * feed is kept, so the widget still shows something while the server (or Tailscale) is unreachable.
+ * Below the tasks, a part of its own shows how the budget that covers today is going.
  */
 public class TodayWidget extends AppWidgetProvider {
     static final String ACTION_REFRESH = "app.taskotron.widget.REFRESH";
@@ -53,6 +58,9 @@ public class TodayWidget extends AppWidgetProvider {
     private static final int MUTED = 0xFF8A8A8A;
     /** Stable id of the "Tomorrow" heading row; task ids are always positive. */
     private static final long HEADER_ID = -1;
+    private static final int ACCENT = 0xFF60CDFF;
+    /** Below this height (dp) the budget part is left out, so the tasks keep some room. */
+    private static final int BUDGET_MIN_HEIGHT = 210;
     private static final int TIMEOUT_MS = 10_000;
     /** Android delivers inexact alarms within a window; ten minutes is the shortest it honors. */
     private static final long WAKE_WINDOW_MS = 10 * 60_000;
@@ -72,6 +80,11 @@ public class TodayWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         refresh(context);
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        render(context.getApplicationContext(), false); // resized: the budget part may fit now, or no longer
     }
 
     @Override
@@ -208,6 +221,7 @@ public class TodayWidget extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget_today);
 
         CharSequence summary = c.getString(R.string.loading);
+        JSONObject budget = null;
         RemoteViews.RemoteCollectionItems list = null;
         int count = 0;
         String json = p.getString("json", null);
@@ -215,6 +229,7 @@ public class TodayWidget extends AppWidgetProvider {
             try {
                 JSONObject feed = new JSONObject(json);
                 summary = feed.getString("summary");
+                budget = feed.optJSONObject("budget"); // none from an older server, or when no budget covers today
                 JSONArray tasks = feed.getJSONArray("tasks");
                 // A feed from before tomorrow was added, or one fetched yesterday whose "tomorrow"
                 // is now today's list again (it is refetched just after midnight), shows no heading.
@@ -227,6 +242,7 @@ public class TodayWidget extends AppWidgetProvider {
             }
         }
         views.setTextViewText(R.id.summary, summary);
+        showBudget(c, views, budget);
         if (list != null) views.setRemoteAdapter(R.id.list, list);
         views.setViewVisibility(R.id.list, count == 0 ? View.INVISIBLE : View.VISIBLE);
         // A tapped row fills in either its address or its "done" (see items); OpenActivity acts on it.
@@ -259,6 +275,48 @@ public class TodayWidget extends AppWidgetProvider {
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
 
         AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, TodayWidget.class), views);
+    }
+
+    /** The budget part: spent of planned, a bar like the app's, and where it is heading. A tap opens the budget. */
+    private static void showBudget(Context c, RemoteViews views, JSONObject b) {
+        boolean show = b != null && height(c) >= BUDGET_MIN_HEIGHT;
+        views.setViewVisibility(R.id.budget, show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        String state = b.optString("state");
+        int color = "over".equals(state) ? OVERDUE : "fast".equals(state) ? ALARM : ACCENT;
+        views.setTextViewText(R.id.budget_name, b.optString("name") + " · " + b.optString("daysLeft"));
+        views.setTextViewText(R.id.budget_spent, b.optString("spent"));
+        views.setImageViewBitmap(R.id.budget_bar, bar(b.optInt("percent"), b.optInt("expectedPercent"), color));
+        views.setTextViewText(R.id.budget_forecast, b.optString("forecast"));
+        views.setViewVisibility(R.id.budget_over, b.isNull("over") ? View.GONE : View.VISIBLE);
+        views.setTextViewText(R.id.budget_over, b.isNull("over") ? "" : b.optString("over"));
+        views.setOnClickPendingIntent(R.id.budget, open(c, "/budgets/" + Uri.encode(b.optString("id")), 8));
+    }
+
+    /** A bar of how much is spent, with a mark where it usually is by today. Drawn, as widgets can't lay one out. */
+    private static Bitmap bar(int percent, int expected, int color) {
+        final int w = 720, h = 24;
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0x33FFFFFF);
+        canvas.drawRoundRect(0, 5, w, h - 5, 6, 6, paint);
+        paint.setColor(color);
+        canvas.drawRoundRect(0, 5, w * Math.min(100, Math.max(0, percent)) / 100f, h - 5, 6, 6, paint);
+        float x = Math.min(w - 5, w * Math.min(100, Math.max(0, expected)) / 100f);
+        paint.setColor(0xFFFFFFFF);
+        canvas.drawRect(x, 0, x + 5, h, paint);
+        return bitmap;
+    }
+
+    /** The widget's height in dp when held upright; the lowest when there are several. */
+    private static int height(Context c) {
+        int res = Integer.MAX_VALUE;
+        for (int id : widgetIds(c)) {
+            int h = AppWidgetManager.getInstance(c).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+            if (h > 0) res = Math.min(res, h);
+        }
+        return res;
     }
 
     /**

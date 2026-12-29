@@ -7,7 +7,9 @@ public record ForecastLine(string? MainId, string? SubId, decimal Planned, decim
 /// <param name="Lines">The planned spending, one line per category.</param>
 /// <param name="Outside">Spending so far in categories that aren't in the budget; not part of the totals,
 /// as nothing says how they will go on, and transfers between accounts end up here.</param>
-public record ForecastResult(decimal Planned, decimal Forecast, IReadOnlyList<ForecastLine> Lines, IReadOnlyList<ForecastLine> Outside);
+/// <param name="Expected">What would usually be spent of the plan by today.</param>
+public record ForecastResult(
+    decimal Planned, decimal Forecast, IReadOnlyList<ForecastLine> Lines, IReadOnlyList<ForecastLine> Outside, decimal Expected);
 
 /// <summary>
 /// Where a running budget's spending is heading: what has been spent up to today plus what usually
@@ -42,6 +44,7 @@ public static class BudgetForecast
         var length = BudgetMonth.Of(from, to).Count();
 
         var lines = new List<ForecastLine>();
+        decimal expected = 0;
         foreach (var g in groups)
         {
             var planned = g.Items.Sum(i => i.Amount);
@@ -51,6 +54,7 @@ public static class BudgetForecast
             var soFar = own.Where(t => t.Due <= today).Sum(t => t.Amount!.Value);
             var dated = own.Where(t => t.Due > today).Sum(t => t.Amount!.Value); // already entered for later days
             var rest = g.Items.Sum(i => i.Amount * (1 - share(i)));
+            expected += planned - rest;
             var payments = own.Count(t => t.Due <= today && t.Amount < 0);
             if (payments >= length && soFar <= planned / 2 && IsBill(history[key], from.Day)) rest = 0;
             lines.Add(new(g.Main, g.Sub, planned, soFar,
@@ -63,7 +67,7 @@ public static class BudgetForecast
             .Select(g => (g.Key, Sum: g.Sum(t => t.Amount!.Value)))
             .Where(x => x.Sum < 0).OrderBy(x => x.Sum)
             .Select(x => new ForecastLine(x.Key.Main, x.Key.Sub, 0, x.Sum, x.Sum)).ToList();
-        return new(lines.Sum(l => l.Planned), lines.Sum(l => l.Forecast), lines, outside);
+        return new(lines.Sum(l => l.Planned), lines.Sum(l => l.Forecast), lines, outside, expected);
     }
 
     private static string? Sub(IReadOnlyList<string> catIds) => catIds.Count > 0 ? catIds[0] : null;

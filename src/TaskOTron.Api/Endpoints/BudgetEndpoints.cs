@@ -186,10 +186,7 @@ public static class BudgetEndpoints
             var actuals = ReportBuilder.Build(
                 tasks, budget.From, budget.To, repSel: null, groupBy, reportMains, reportSubs);
 
-            var planned = budget.Items
-                .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
-                .Select(i => new PlannedItem(i.Amount, i.MainId, i.Categories.Select(c => c.Id).ToList()))
-                .ToList();
+            var planned = PlannedItems(budget);
 
             var r = BudgetComparison.Build(planned, actuals, groupBy, reportMains, reportSubs);
 
@@ -220,6 +217,12 @@ public static class BudgetEndpoints
         });
     }
 
+    /// <summary>A budget's items (loaded with their categories) for the calculations.</summary>
+    internal static List<PlannedItem> PlannedItems(Budget budget) => budget.Items
+        .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+        .Select(i => new PlannedItem(i.Amount, i.MainId, i.Categories.Select(c => c.Id).ToList()))
+        .ToList();
+
     private static BudgetForecastLineDto ToDto(ForecastLine l) => new(l.MainId, l.SubId, l.Planned, l.Actual, l.Forecast);
 
     /// <summary>Name + range checks shared by create and update. Returns an error, or null when valid.</summary>
@@ -243,7 +246,7 @@ public static class BudgetEndpoints
     private static string? JoinMonths(List<string>? months) =>
         BudgetBaseline.ParseMonths(months) is { Count: > 0 } m ? string.Join(',', m) : null;
 
-    private static async Task<List<ReportTask>> LoadTasks(AppDbContext db) =>
+    internal static async Task<List<ReportTask>> LoadTasks(AppDbContext db) =>
         (await db.Todos.Include(t => t.Categories).AsNoTracking().ToListAsync())
             .Select(t => new ReportTask(t.Due, t.Amount, t.MainId, t.Categories.Select(c => c.Id).ToList()))
             .ToList();

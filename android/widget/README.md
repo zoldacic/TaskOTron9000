@@ -5,6 +5,7 @@ A tiny Android app (Android 12 or later) whose only job is a home-screen widget 
 
 - overdue tasks in red, today's alarm time in amber; the list scrolls when it is longer than the widget;
 - **tap the circle** → ticks the task off (POST `/api/widget/tasks/{id}/done`), **tap a task** → opens it, **tap the header** → `/tasks?list=today`, **+** → `/tasks?new=1` (in the installed web app);
+- below the tasks, the budget that covers today: spent of planned, a bar with a mark where you usually are by today, and where it is heading; **tap it** → opens the budget. Hidden when no budget covers today or the widget is made very low;
 - **↻** refreshes now; it also refreshes every 30 minutes, just after midnight and when one of today's alarms is due;
 - the last good list stays on screen when the server can't be reached (e.g. Tailscale off).
 
@@ -35,7 +36,7 @@ Bump `versionCode` in `AndroidManifest.xml` for each new release.
 
 Copy the APK over (e.g. `tailscale file cp android\widget\build\taskotron-widget.apk <phone>:`),
 open it, allow "install unknown apps" for the app you opened it from, install. Then long-press the
-home screen → Widgets → **TASK-O-TRON · Today**.
+home screen → Widgets → **TASK-O-TRON · Today and budget**.
 
 ## Updates
 

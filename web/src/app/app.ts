@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, effect, inject } from '@angular/core';
+import { Router, RouterOutlet } from '@angular/router';
 import { AliasDialogComponent } from './dialogs/alias-dialog.component';
-import { RouterOutlet } from '@angular/router';
 import { TaskStore } from './core/task.store';
 import { AuthService } from './core/auth.service';
 import { ConnectionService } from './core/connection.service';
@@ -38,6 +38,7 @@ import { IconComponent } from './shared/icon.component';
 })
 export class App implements OnInit {
   store = inject(TaskStore);
+  private router = inject(Router);
   auth = inject(AuthService);
   conn = inject(ConnectionService);
 
@@ -54,7 +55,10 @@ export class App implements OnInit {
     // the data has loaded the address itself is read above, so such an early launch is skipped.
     const queue = (window as { launchQueue?: { setConsumer(fn: (p: { targetURL?: string }) => void): void } }).launchQueue;
     queue?.setConsumer((p) => {
-      if (p.targetURL && this.store.todos().length) this.openLinkedTask(new URL(p.targetURL), false);
+      if (!p.targetURL || !this.store.todos().length) return;
+      const url = new URL(p.targetURL);
+      if (url.pathname.startsWith('/budgets')) void this.router.navigateByUrl(url.pathname); // the widget's budget part
+      else this.openLinkedTask(url, false);
     });
   }
 

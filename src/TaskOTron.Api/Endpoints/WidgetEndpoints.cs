@@ -66,6 +66,28 @@ public static class WidgetEndpoints
         var tomorrow = DateOnly.FromDateTime(DateTime.Now).AddDays(1);
         var todos = await db.Todos.AsNoTracking()
             .Where(t => !t.Done && t.Due != null && t.Due <= tomorrow).ToListAsync();
-        return WidgetFeed.Build(todos, DateTime.Now, lang?.ToLowerInvariant() == "sv" ? "sv" : "en");
+        lang = lang?.ToLowerInvariant() == "sv" ? "sv" : "en";
+        return WidgetFeed.Build(todos, DateTime.Now, lang) with { Budget = await BudgetAsync(db, lang) };
+    }
+
+    /// <summary>The budget that covers today, the one that began last if there are several.</summary>
+    private static async Task<WidgetBudgetDto?> BudgetAsync(AppDbContext db, string lang)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var budgets = await db.Budgets.Include(b => b.Items).ThenInclude(i => i.Categories).AsNoTracking()
+            .Where(b => b.From <= today && b.To >= today).OrderByDescending(b => b.From).ThenBy(b => b.Id).ToListAsync();
+        if (budgets.Count == 0) return null;
+        var tasks = await BudgetEndpoints.LoadTasks(db);
+        var mains = await db.Mains.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name);
+        var subs = await db.Subs.AsNoTracking().ToDictionaryAsync(s => s.Id);
+
+        // Several mains can have a sub of the same name; then the main is told too.
+        string NameOf(string? mainId, string? subId) =>
+            subId is not null && subs.TryGetValue(subId, out var sub)
+                ? subs.Values.Count(s => s.Name == sub.Name) > 1 && mains.TryGetValue(sub.MainId, out var owner) ? $"{sub.Name} ({owner})" : sub.Name
+                : mains.GetValueOrDefault(mainId ?? "") ?? (lang == "sv" ? "Okategoriserad" : "Uncategorized");
+
+        return budgets.Select(b => WidgetBudget.Build(b.Id, b.Name, b.From, b.To, BudgetEndpoints.PlannedItems(b), tasks,
+            Mapping.SplitMonths(b.BaselineMonths), today, NameOf, lang)).FirstOrDefault(b => b is not null);
     }
 }
