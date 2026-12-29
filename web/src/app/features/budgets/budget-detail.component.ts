@@ -3,7 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { TaskStore } from '../../core/task.store';
 import { IconComponent } from '../../shared/icon.component';
-import { fmtWhole } from '../../core/money-util';
+import { fmtPlan, fmtWhole } from '../../core/money-util';
 import { budgetProgress, groupByMain } from '../../core/budget-util';
 import { fmtMonth } from '../../core/date-util';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -39,9 +39,9 @@ import { UNCATEGORIZED } from '../../core/report-drill';
 
         <!-- planned totals -->
         <section class="stats">
-          <div class="stat"><span class="kicker">{{ store.t('budget.plannedIn') }}</span><span class="fig in">{{ fmt(store.budgetPlannedIn()) }}</span></div>
-          <div class="stat"><span class="kicker">{{ store.t('budget.plannedOut') }}</span><span class="fig out">{{ fmt(store.budgetPlannedOut()) }}</span></div>
-          <div class="stat"><span class="kicker">{{ store.t('budget.plannedNet') }}</span><span class="fig" [class.in]="store.budgetPlannedTotal() >= 0" [class.out]="store.budgetPlannedTotal() < 0">{{ fmt(store.budgetPlannedTotal()) }}</span></div>
+          <div class="stat"><span class="kicker">{{ store.t('budget.plannedIn') }}</span><span class="fig" [class.in]="store.budgetPlannedIn() > 0">{{ amt(store.budgetPlannedIn()) }}</span></div>
+          <div class="stat"><span class="kicker">{{ store.t('budget.plannedOut') }}</span><span class="fig">{{ amt(store.budgetPlannedOut()) }}</span></div>
+          <div class="stat"><span class="kicker">{{ store.t('budget.plannedNet') }}</span><span class="fig" [class.in]="store.budgetPlannedTotal() > 0">{{ fmt(store.budgetPlannedTotal()) }}</span></div>
         </section>
 
         @if (forecast(); as f) {
@@ -111,7 +111,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                     </button>
                     <span class="prog-num">
                       @if (x.p) { {{ store.t('budget.progressOf', { actual: size(x.r.actual, x.r.planned), planned: size(x.r.planned, x.r.planned) }) }} }
-                      @else { {{ fmt(x.r.actual) }} }
+                      @else { {{ amt(x.r.actual) }} }
                     </span>
                   </div>
                   @if (x.p; as p) {
@@ -130,7 +130,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                 </div>
               }
               <div class="prog-line total">
-                <span>{{ store.t('budget.total') }}</span>
+                <span>{{ store.t('budget.net') }}</span>
                 <span class="prog-num">{{ store.t('budget.progressOf', { actual: fmt(c.actual), planned: fmt(c.planned) }) }}</span>
               </div>
             } @else {
@@ -155,15 +155,15 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                           </button>
                         </td>
                         <td class="num">
-                          {{ fmt(r.planned) }}
-                          @if (r.usual !== null) { <span class="pricing">{{ store.t('budget.usual', { amount: fmt(r.usual) }) }}</span> }
+                          <span [class.in]="r.planned > 0">{{ amt(r.planned) }}</span>
+                          @if (r.usual !== null) { <span class="pricing">{{ store.t('budget.usual', { amount: amt(r.usual) }) }}</span> }
                         </td>
                         <td class="num">
-                          {{ fmt(r.actual) }}
-                          @if (r.expected !== null) { <span class="pricing">{{ store.t('budget.expected', { amount: fmt(r.expected) }) }}</span> }
+                          <span [class.in]="r.actual > 0">{{ amt(r.actual) }}</span>
+                          @if (r.expected !== null) { <span class="pricing">{{ store.t('budget.expected', { amount: amt(r.expected) }) }}</span> }
                         </td>
                         <td class="num">
-                          <span [class.in]="diff(r) > 0" [class.out]="diff(r) < 0">{{ fmt(diff(r)) }}</span>
+                          <span [class.in]="diff(r) > 0" [class.out]="diff(r) < 0">{{ plain(diff(r)) }}</span>
                           <span class="verdict">{{ verdict(r) }}</span>
                           @if (remaining(r); as left) { <span class="pricing wrap">{{ left }}</span> }
                         </td>
@@ -172,7 +172,7 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td>{{ store.t('budget.total') }}</td>
+                      <td>{{ store.t('budget.net') }}</td>
                       <td class="num">{{ fmt(c.planned) }}</td>
                       <td class="num">
                         {{ fmt(c.actual) }}
@@ -228,9 +228,9 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                       </td>
                       <td class="cat">{{ catLabel(i) }}</td>
                       <td class="num">
-                        <span [class.in]="i.amount >= 0" [class.out]="i.amount < 0">{{ fmt(i.amount) }}</span>
+                        <span [class.in]="i.amount > 0">{{ amt(i.amount) }}</span>
                         @if (i.quantity !== null && i.unitPrice !== null) {
-                          <span class="pricing">{{ i.quantity }} × {{ fmt(i.unitPrice) }}</span>
+                          <span class="pricing">{{ i.quantity }} × {{ amt(i.unitPrice) }}</span>
                         }
                       </td>
                       <td class="acts">
@@ -248,8 +248,8 @@ import { UNCATEGORIZED } from '../../core/report-drill';
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colspan="2">{{ store.t('budget.total') }}</td>
-                    <td class="num" [class.in]="store.budgetPlannedTotal() >= 0" [class.out]="store.budgetPlannedTotal() < 0">
+                    <td colspan="2">{{ store.t('budget.net') }}</td>
+                    <td class="num" [class.in]="store.budgetPlannedTotal() > 0">
                       {{ fmt(store.budgetPlannedTotal()) }}
                     </td>
                     <td class="acts"></td>
@@ -406,7 +406,9 @@ export class BudgetDetailComponent implements OnInit, OnDestroy {
     this.store.budgetItems().map((item) => ({ item, mainId: item.mainId, subId: item.catIds[0] ?? null })),
     this.store.mains(), this.store.subs()).flatMap((g) => g.lines.map((l) => l.item)));
 
+  /** Nets, which can go either way; everything else is shown with amt. */
   fmt(n: number): string { return fmtWhole(n); }
+  amt = fmtPlan;
 
   /** An item's category: its main and any subs, or nothing. */
   catLabel(i: BudgetItem): string {

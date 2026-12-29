@@ -35,7 +35,7 @@ import { BudgetSummary } from '../../models';
                   <span class="range">{{ store.t('budget.range', { from: b.from, to: b.to }) }}</span>
                   <span class="count">{{ itemsLabel(b) }}</span>
                 </a>
-                <span class="total" [class.in]="b.plannedTotal >= 0" [class.out]="b.plannedTotal < 0">
+                <span class="total" [class.in]="b.plannedTotal > 0">
                   {{ fmt(b.plannedTotal) }}
                 </span>
                 <button class="btn-icon" (click)="store.openEditBudget(b.id)" [attr.aria-label]="store.t('budget.edit')">
@@ -67,7 +67,6 @@ import { BudgetSummary } from '../../models';
     .range, .count { font-family: var(--font-mono); font-size: 12px; color: var(--muted); flex: none; }
     .total { font-family: var(--font-mono); font-size: 14px; flex: none; }
     .total.in { color: var(--color-income); }
-    .total.out { color: var(--color-danger); }
     .empty { margin-top: 32px; max-width: 520px; }
     .empty h2 { font-size: 16px; margin: 0 0 8px; }
     .empty p { color: var(--muted-strong); line-height: 1.5; margin: 0; }

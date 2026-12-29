@@ -1,3 +1,4 @@
+import { fmtPlan } from './money-util';
 import { fmtMoney, fmtWhole, fmtAbs } from './money-util';
 
 describe('money-util', () => {
@@ -22,5 +23,11 @@ describe('fmtWhole', () => {
     expect(fmtWhole(-19294.25)).toBe(fmtMoney(-19294).replace('.00', ''));
     expect(fmtWhole(1234.5)).toBe(fmtMoney(1235).replace('.00', ''));
     expect(fmtWhole(-0.4)).toBe(fmtWhole(0));
+  });
+});
+
+describe('fmtPlan', () => {
+  it('shows spending without a sign and income with a plus', () => {
+    expect([-15100, 1400, 0, -0.4, 0.4].map(fmtPlan)).toEqual(['15,100', '+1,400', '0', '0', '0']);
   });
 });

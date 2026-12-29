@@ -10,6 +10,12 @@ export function fmtAbs(n: number): string {
   return Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** An amount on the budget page: spending without a sign, income with a plus. Nets use fmtWhole, as they can go either way. */
+export function fmtPlan(n: number): string {
+  const s = fmtWhole(n);
+  return Math.round(n) > 0 ? s : s.replace(/^[+\-−]/, '');
+}
+
 /** Money in whole kronor, for budgets: a plan isn't exact to the öre. */
 export function fmtWhole(n: number): string {
   const r = Math.round(Math.abs(n));
